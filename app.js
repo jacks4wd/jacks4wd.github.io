@@ -102,7 +102,7 @@ let dirHandle = null;
 let fileHandle = null;
 
 function vacio() {
-  return { version: 1, actualizado: null, clientes: [], vehiculos: [], servicios: [], citas: [], mensajes: [], aceites: catalogoInicial(), presupuestos: [], revisiones: [], reparaciones: [], ingresos: [], config: {} };
+  return { version: 1, actualizado: null, clientes: [], vehiculos: [], servicios: [], citas: [], mensajes: [], aceites: catalogoInicial(), presupuestos: [], revisiones: [], reparaciones: [], ingresos: [], notas: [], movimientos: [], config: {} };
 }
 
 // Estructura de puntos de revisión: solo claves seguras y tipos conocidos
@@ -145,8 +145,8 @@ function normalizarDatos(data) {
   const lista = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
   const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  ['clientes', 'vehiculos', 'servicios', 'citas', 'mensajes', 'aceites', 'presupuestos', 'revisiones', 'reparaciones', 'ingresos'].forEach((k) => (d[k] = lista(d[k])));
-  const todos = [...d.clientes, ...d.vehiculos, ...d.servicios, ...d.citas, ...d.mensajes, ...d.aceites, ...d.presupuestos, ...d.revisiones, ...d.reparaciones, ...d.ingresos];
+  ['clientes', 'vehiculos', 'servicios', 'citas', 'mensajes', 'aceites', 'presupuestos', 'revisiones', 'reparaciones', 'ingresos', 'notas', 'movimientos'].forEach((k) => (d[k] = lista(d[k])));
+  const todos = [...d.clientes, ...d.vehiculos, ...d.servicios, ...d.citas, ...d.mensajes, ...d.aceites, ...d.presupuestos, ...d.revisiones, ...d.reparaciones, ...d.ingresos, ...d.notas, ...d.movimientos];
   todos.forEach((x) => { if (!id(x.id)) x.id = nuevoId(); });
 
   d.vehiculos.forEach((v) => {
@@ -268,6 +268,7 @@ function normalizarDatos(data) {
     if (!['abierta', 'cerrada', 'cancelada'].includes(x.estado)) x.estado = 'abierta';
     ['motivo', 'descripcion', 'tecnico'].forEach((k) => (x[k] = String(x[k] || '').slice(0, 5000)));
   });
+  if (typeof normalizarNotas === 'function') normalizarNotas(d, { id, fecha, num, lista }); // notas.js
   return d;
 }
 
@@ -1720,6 +1721,7 @@ function renderTodo() {
   if (typeof renderReparaciones === 'function') renderReparaciones(); // definido en reparaciones.js
   if (typeof renderIngresos === 'function') renderIngresos(); // definido en ingresos.js
   if (typeof renderClientes === 'function') renderClientes(); // definido en clientes.js
+  if (typeof renderNotas === 'function') renderNotas(); // definido en notas.js
   aceiteNuevo.refrescar();
 }
 
@@ -1738,6 +1740,7 @@ function init() {
     if (b.dataset.tab === 'servicios' && !svDirty) { limpiarFormulario(); irSubtabSv('historial'); }
     if (b.dataset.tab === 'revisiones' && typeof reiniciarVistaRevisiones === 'function') reiniciarVistaRevisiones();
     if (b.dataset.tab === 'presupuestos' && typeof reiniciarVistaPresupuestos === 'function') reiniciarVistaPresupuestos();
+    if ((b.dataset.tab === 'notas' || b.dataset.tab === 'admin') && typeof abrirSeccionNotas === 'function') abrirSeccionNotas(b.dataset.tab);
   }));
   $('#btn-conectar').onclick = conectarCarpeta;
   $('#btn-exportar').onclick = exportar;

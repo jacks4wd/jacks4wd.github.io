@@ -12,7 +12,7 @@ const EMPRESA = {
   rif: 'J-506760762',
 };
 const IVA = 0.16;
-const UNIDADES = ['Und.', 'Lts.', 'Serv.', 'Kit', 'Par', 'Jgo.'];
+const UNIDADES = ['Und.', 'Lts.', 'Serv.', 'M/o', 'Kit', 'Par', 'Jgo.']; // M/o = mano de obra
 // Condiciones que se colocan por defecto en cada presupuesto nuevo (se pueden editar o borrar).
 const CONDICIONES_PREDETERMINADAS = [
   '1. Anticipo: para iniciar los trabajos se requiere un anticipo del 50% del monto subtotal de este presupuesto.',
@@ -68,7 +68,7 @@ function plantillasPres() {
 function aplicarPlantilla(id) {
   const pl = plantillasPres().find((x) => x.id === id); if (!pl) return;
   leerEditor();
-  const nuevos = pl.items.map((desc) => ({ ...itemVacio(), desc, unidad: /mano de obra|servicio/i.test(desc) ? 'Serv.' : 'Und.' }));
+  const nuevos = pl.items.map((desc) => ({ ...itemVacio(), desc, unidad: /mano de obra/i.test(desc) ? 'M/o' : /servicio/i.test(desc) ? 'Serv.' : 'Und.' }));
   // Si solo hay líneas vacías, se reemplazan; si no, se agregan al final
   const conDatos = presEdit.items.filter((it) => it.desc || Number.isFinite(it.precio));
   presEdit.items = [...conDatos, ...nuevos];

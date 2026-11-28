@@ -1,0 +1,782 @@
+/* Jacks4WD – Notas de entrega, Resumen administrativo y Cuentas (solo administrador)
+ * Reemplaza al sistema administrativo externo para las notas de entrega.
+ *  · Notas de entrega: manuales o con los ítems de una reparación o un presupuesto.
+ *    Cada línea lleva tipo (Und., M/o, Kit…), cantidad, costo y PVP.
+ *  · Cerrar la nota exige el/los métodos de pago (pagos combinados que sumen el total).
+ *  · Resumen: facturado y ganancia (PVP − costo) del mes; la mano de obra (M/o) se asigna
+ *    al técnico de la nota y le corresponde el 40 %.
+ *  · Cuentas: cada método de pago es una cuenta con su saldo (pagos − retiros).
+ *    Un retiro baja el saldo de la cuenta pero NO cambia las ganancias.
+ * Datos: db.notas (tabla "notas") y db.movimientos (tabla "movimientos", retiros).
+ * NO modifica revisiones, presupuestos ni reparaciones (solo anota el N° de nota de entrega
+ * en la reparación de origen si estaba vacío).
+ */
+
+const METODOS_PAGO = [
+  { id: 'bs_danny', n: 'Bolívares cuenta Danny' },
+  { id: 'bs_jackson', n: 'Bolívares cuenta Jackson' },
+  { id: 'binance', n: 'Binance USDT' },
+  { id: 'zelle', n: 'Zelle' },
+  { id: 'efectivo', n: 'Efectivo' },
+];
+const nombreMetodo = (id) => METODOS_PAGO.find((m) => m.id === id)?.n || id;
+const COMISION_TECNICO = 0.40; // el técnico gana 40 $ por cada 100 $ de mano de obra
+const ESTADOS_NOTA = { abierta: 'Abierta', cerrada: 'Cerrada' };
+const METODO_KEY = 'jacks4wd-ultimo-metodo';
+const numNota = (n) => '#' + String(n || 0).padStart(4, '0');
+const siguienteNumeroNota = () => Math.max(0, ...(db.notas || []).map((n) => n.numero || 0)) + 1;
+
+// ===================== CÁLCULOS =====================
+const esMO = (it) => it.unidad === 'M/o';
+const n0 = (x) => (Number.isFinite(x) ? x : 0);
+const lineaPVP = (it) => r2(n0(it.cant) * n0(it.pvp));
+const lineaCosto = (it) => r2(n0(it.cant) * n0(it.costo));
+const itemsNota = (n) => (n.items || []).filter((it) => (it.desc || '').trim() || Number.isFinite(it.pvp));
+
+function totalesNota(n) {
+  const its = itemsNota(n);
+  const total = r2(its.reduce((a, it) => a + lineaPVP(it), 0));
+  const costo = r2(its.reduce((a, it) => a + lineaCosto(it), 0));
+  const mo = r2(its.filter(esMO).reduce((a, it) => a + lineaPVP(it), 0));
+  return { total, costo, ganancia: r2(total - costo), mo, comision: r2(mo * COMISION_TECNICO) };
+}
+
+// Resumen de un mes ("AAAA-MM"): solo notas cerradas, por la fecha de la nota
+function resumenMes(mes) {
+  const notas = (db.notas || []).filter((n) => n.estado === 'cerrada' && (n.fecha || '').startsWith(mes));
+  const r = { notas: notas.length, total: 0, costo: 0, ganancia: 0, mo: 0, comision: 0, tecnicos: {}, metodos: {} };
+  notas.forEach((n) => {
+    const t = totalesNota(n);
+    r.total += t.total; r.costo += t.costo; r.ganancia += t.ganancia; r.mo += t.mo; r.comision += t.comision;
+    if (t.mo) {
+      const k = n.tecnico || '';
+      const x = r.tecnicos[k] || (r.tecnicos[k] = { notas: 0, mo: 0, comision: 0 });
+      x.notas++; x.mo += t.mo; x.comision += t.comision;
+    }
+    (n.pagos || []).forEach((p) => (r.metodos[p.metodo] = (r.metodos[p.metodo] || 0) + p.monto));
+  });
+  ['total', 'costo', 'ganancia', 'mo', 'comision'].forEach((k) => (r[k] = r2(r[k])));
+  Object.values(r.tecnicos).forEach((x) => { x.mo = r2(x.mo); x.comision = r2(x.comision); });
+  return r;
+}
+
+// Movimientos de una cuenta en orden (ingresos por notas cerradas y retiros) con saldo acumulado
+function movimientosCuenta(cuenta) {
+  const movs = [];
+  (db.notas || []).filter((n) => n.estado === 'cerrada').forEach((n) => (n.pagos || []).forEach((p) => {
+    if (p.metodo !== cuenta) return;
+    movs.push({ tipo: 'ingreso', fecha: n.fechaCierre || n.fecha, orden: n.cerradoEn || n.fechaCierre || '', monto: r2(p.monto), texto: `Nota de entrega ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}`, ref: p.ref || '', notaId: n.id });
+  }));
+  (db.movimientos || []).filter((m) => m.tipo === 'retiro' && m.cuenta === cuenta).forEach((m) => {
+    movs.push({ tipo: 'retiro', fecha: m.fecha, orden: m.creado || '', monto: -r2(m.monto), texto: m.motivo || 'Retiro', por: m.por || '', id: m.id });
+  });
+  // Por fecha; el mismo día, primero los ingresos y luego los retiros
+  movs.sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.tipo === b.tipo ? 0 : a.tipo === 'ingreso' ? -1 : 1) || String(a.orden).localeCompare(String(b.orden)));
+  let saldo = 0;
+  movs.forEach((m) => (m.saldo = saldo = r2(saldo + m.monto)));
+  return movs;
+}
+const saldoCuenta = (cuenta) => movimientosCuenta(cuenta).at(-1)?.saldo || 0;
+
+// ===================== VALIDACIÓN DE DATOS (se llama desde normalizarDatos) =====================
+function normalizarNotas(d, { id, fecha, num, lista }) {
+  const txt = (v, max = 300) => String(v ?? '').slice(0, max);
+  const metodos = METODOS_PAGO.map((m) => m.id);
+  d.notas = lista(d.notas).map((n) => {
+    n.numero = Math.max(0, Math.floor(num(n.numero) || 0));
+    n.fecha = fecha(n.fecha) || hoyISO();
+    n.estado = n.estado === 'cerrada' ? 'cerrada' : 'abierta';
+    n.vehiculoId = id(n.vehiculoId);
+    ['cliente', 'telefono', 'vehiculo', 'tecnico', 'cerradoPor'].forEach((k) => (n[k] = txt(n[k], 200)));
+    n.notas = txt(n.notas, 3000);
+    n.fechaCierre = fecha(n.fechaCierre);
+    n.cerradoEn = txt(n.cerradoEn, 40);
+    n.creado = txt(n.creado, 40);
+    if (n.origen && typeof n.origen === 'object' && ['reparacion', 'presupuesto'].includes(n.origen.tipo)) {
+      n.origen = { tipo: n.origen.tipo, id: id(n.origen.id), numero: Math.max(0, Math.floor(num(n.origen.numero) || 0)), reparacionId: id(n.origen.reparacionId) };
+    } else delete n.origen;
+    n.items = lista(n.items).slice(0, 300).map((it) => ({
+      cant: num(it.cant) ?? 0, unidad: txt(it.unidad, 20) || 'Und.', desc: txt(it.desc, 500), sku: txt(it.sku, 80),
+      costo: num(it.costo) ?? NaN, pvp: num(it.pvp) ?? NaN,
+    }));
+    const pagos = (arr) => lista(arr).slice(0, 20).filter((p) => metodos.includes(p.metodo)).map((p) => ({ metodo: p.metodo, monto: r2(num(p.monto) ?? 0), ref: txt(p.ref, 120) }));
+    n.pagos = n.estado === 'cerrada' ? pagos(n.pagos) : [];
+    n.pagosPrevios = pagos(n.pagosPrevios);
+    if (!n.pagosPrevios.length) delete n.pagosPrevios;
+    return n;
+  });
+  d.movimientos = lista(d.movimientos).filter((m) => m.tipo === 'retiro' && metodos.includes(m.cuenta)).map((m) => ({
+    id: m.id, tipo: 'retiro', cuenta: m.cuenta, monto: r2(Math.max(0, num(m.monto) ?? 0)),
+    fecha: fecha(m.fecha) || hoyISO(), motivo: txt(m.motivo, 300), creado: txt(m.creado, 40), por: txt(m.por, 100),
+  }));
+}
+
+// Los JSON guardan NaN como null; para la interfaz se usa NaN = "vacío"
+const fmtCampo = (x) => (Number.isFinite(x) ? String(x) : '');
+const quienSoy = () => (typeof Nube !== 'undefined' && Nube.perfil?.nombre) || '';
+
+// ===================== NAVEGACIÓN =====================
+let notaEdit = null;   // nota abierta en el editor (null = listado)
+let notaDirty = false;
+let admSub = 'resumen'; // resumen | cuentas
+let admMes = hoyISO().slice(0, 7);
+let admCuenta = null;   // cuenta abierta en detalle
+
+function abrirSeccionNotas(tab) {
+  if (tab === 'admin') { admCuenta = null; pintarAdmin(); }
+  else if (!notaDirty) { notaEdit = null; pintarNotas(); }
+}
+
+function renderNotas() {
+  if (!db.notas) db.notas = [];
+  if (!db.movimientos) db.movimientos = [];
+  if (!notaDirty) pintarNotas();
+  pintarAdmin();
+}
+
+// ===================== LISTADO DE NOTAS =====================
+let notaFiltro = { q: '', estado: '' };
+
+function pintarNotas() {
+  const cont = $('#tab-notas'); if (!cont) return;
+  if (notaEdit) return pintarEditorNota();
+  const q = norm(notaFiltro.q).trim();
+  const lista = (db.notas || [])
+    .filter((n) => !notaFiltro.estado || n.estado === notaFiltro.estado)
+    .filter((n) => !q || norm([numNota(n.numero), n.numero, n.cliente, n.telefono, n.vehiculo, n.tecnico, ...n.items.map((i) => i.desc)].join(' ')).includes(q))
+    .sort((a, b) => (b.numero || 0) - (a.numero || 0));
+  cont.innerHTML = `<div class="card">
+    <div class="form-head">
+      <div>
+        <h2>Notas de entrega</h2>
+        <p class="hint" style="margin:0">Crea la nota a mano o con los ítems de una reparación o un presupuesto. Al cerrarla se registra el pago en las cuentas.</p>
+      </div>
+      <div class="nota-nuevas">
+        <button type="button" class="btn primary" data-nt="nueva">+ Nota manual</button>
+        <button type="button" class="btn ghost" data-nt="desde-rep">Desde reparación</button>
+        <button type="button" class="btn ghost" data-nt="desde-pres">Desde presupuesto</button>
+      </div>
+    </div>
+    <div class="filtros">
+      <input id="nt-buscar" type="search" placeholder="Buscar por número, cliente, vehículo, técnico o descripción…" value="${esc(notaFiltro.q)}">
+      <select id="nt-filtro">
+        <option value="">Todas</option>
+        <option value="abierta" ${notaFiltro.estado === 'abierta' ? 'selected' : ''}>Abiertas</option>
+        <option value="cerrada" ${notaFiltro.estado === 'cerrada' ? 'selected' : ''}>Cerradas</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th>Técnico</th><th>Origen</th><th class="num">Total USD</th><th class="num">Ganancia</th><th>Pago</th><th>Estado</th><th></th></tr></thead>
+        <tbody>${lista.map((n) => {
+          const t = totalesNota(n);
+          return `<tr data-ntid="${n.id}">
+            <td><strong>${numNota(n.numero)}</strong></td>
+            <td>${fmtFecha(n.fecha)}</td>
+            <td>${esc(n.cliente || '—')}</td>
+            <td>${esc(n.vehiculo || '—')}</td>
+            <td>${esc(n.tecnico || '—')}</td>
+            <td>${origenTexto(n)}</td>
+            <td class="num"><strong>${fmtUSD(t.total)}</strong></td>
+            <td class="num">${fmtUSD(t.ganancia)}</td>
+            <td><small>${n.estado === 'cerrada' ? n.pagos.map((p) => esc(nombreMetodo(p.metodo))).join(' + ') : '—'}</small></td>
+            <td><span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span></td>
+            <td class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '👁' : '✏️'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button></td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>
+    </div>
+    ${lista.length ? '' : `<p class="vacio">${(db.notas || []).length ? 'Ninguna nota coincide con la búsqueda.' : 'Aún no hay notas de entrega.'}</p>`}
+  </div>`;
+}
+
+const origenTexto = (n) => (n.origen ? (n.origen.tipo === 'reparacion' ? 'Reparación ' : 'Presupuesto ') + numNota(n.origen.numero) : 'Manual');
+
+// ===================== CREAR =====================
+function notaVacia() {
+  return { id: uid(), numero: siguienteNumeroNota(), fecha: hoyISO(), estado: 'abierta', vehiculoId: null, cliente: '', telefono: '', vehiculo: '', tecnico: '', notas: '', items: [lineaVacia()], pagos: [], creado: new Date().toISOString() };
+}
+const lineaVacia = () => ({ cant: 1, unidad: 'Und.', desc: '', sku: '', costo: NaN, pvp: NaN });
+
+const notasDeOrigen = (tipo, id) => (db.notas || []).filter((n) => n.origen && ((n.origen.tipo === tipo && n.origen.id === id) || (tipo === 'reparacion' && n.origen.reparacionId === id)));
+
+function abrirNotaNueva(base = {}) {
+  notaEdit = { ...notaVacia(), ...base };
+  notaDirty = true;
+  pintarEditorNota();
+  window.scrollTo(0, 0);
+}
+
+// Precio (PVP) de un ítem de reparación según su presupuesto de origen
+function precioDesdePresupuesto(p, it) {
+  if (!p) return NaN;
+  const fuentes = [...(p.aprobacion?.items || []), ...(p.items || [])];
+  const k = norm(it.desc).trim();
+  const m = fuentes.find((x) => norm(x.desc).trim() === k && (x.sku || '') === (it.sku || '')) || fuentes.find((x) => norm(x.desc).trim() === k);
+  return m && Number.isFinite(m.precio) ? m.precio : NaN;
+}
+
+function notaDesdeReparacion(r) {
+  const p = r.presupuestoId && (db.presupuestos || []).find((x) => x.id === r.presupuestoId);
+  const items = r.items.filter((it) => it.estado === 'aprobado' && it.desc).map((it) => ({
+    cant: it.cant || 1, unidad: it.unidad || 'Und.', desc: it.desc, sku: it.sku || '',
+    costo: it.unidad === 'M/o' ? 0 : NaN, pvp: precioDesdePresupuesto(p, it),
+  }));
+  abrirNotaNueva({
+    vehiculoId: r.vehiculoId, cliente: r.cliente, telefono: r.telefono, vehiculo: r.vehiculo, tecnico: r.tecnico || '',
+    origen: { tipo: 'reparacion', id: r.id, numero: r.numero, reparacionId: r.id },
+    items: items.length ? items : [lineaVacia()],
+  });
+}
+
+function notaDesdePresupuesto(p) {
+  const base = p.aprobacion ? p.aprobacion.items.filter((it) => it.aprobado) : itemsUsados(p);
+  const items = base.filter((it) => it.desc || Number.isFinite(it.precio)).map((it) => ({
+    cant: it.cant || 1, unidad: it.unidad || 'Und.', desc: it.desc || '', sku: it.sku || '',
+    costo: it.unidad === 'M/o' ? 0 : NaN, pvp: Number.isFinite(it.precio) ? it.precio : NaN,
+  }));
+  const rep = p.reparacionId && (db.reparaciones || []).find((r) => r.id === p.reparacionId);
+  abrirNotaNueva({
+    vehiculoId: p.vehiculoId, cliente: p.cliente, telefono: p.telefono, vehiculo: p.vehiculo,
+    tecnico: rep?.tecnico || p.aprobacion?.tecnico || '',
+    origen: { tipo: 'presupuesto', id: p.id, numero: p.numero, reparacionId: rep?.id || null },
+    items: items.length ? items : [lineaVacia()],
+  });
+}
+
+// Selector de reparación / presupuesto de origen
+function elegirOrigen(tipo) {
+  const esRep = tipo === 'reparacion';
+  const fuente = esRep
+    ? (db.reparaciones || []).filter((r) => vigente(r) && r.estado !== 'cancelado').sort((a, b) => (b.numero || 0) - (a.numero || 0))
+    : (db.presupuestos || []).filter((p) => p.estado !== 'rechazado').sort((a, b) => (b.numero || 0) - (a.numero || 0));
+  const fila = (x) => {
+    const ya = notasDeOrigen(tipo, x.id);
+    const estado = esRep ? ESTADOS_REP[x.estado] : ESTADOS_PRES[x.estado];
+    return `<button type="button" class="nota-origen" data-orid="${x.id}" data-busca="${esc(norm([x.numero, x.cliente, x.vehiculo, x.tecnico].join(' ')))}">
+      <strong>${esRep ? numRepV(x) : numPres(x.numero)}</strong> · ${fmtFecha(x.fecha)} · ${esc(x.cliente || '—')}<br>
+      <small>${esc(x.vehiculo || '')} · ${esc(estado || '')}${esRep && x.tecnico ? ' · ' + esc(x.tecnico) : ''}${ya.length ? ` · <span class="aviso-nota">Ya tiene nota ${ya.map((n) => numNota(n.numero)).join(', ')}</span>` : ''}</small>
+    </button>`;
+  };
+  abrirModal(`
+    <h3>Nota de entrega desde ${esRep ? 'una reparación' : 'un presupuesto'}</h3>
+    <p class="hint">Se copian los ítems ${esRep ? 'aprobados (con el PVP de su presupuesto si existe)' : 'aprobados (o todos si no está aprobado) con su precio'}. Luego completas costos y precios.</p>
+    <input type="search" id="nt-or-buscar" placeholder="Buscar por número, cliente o vehículo…">
+    <div id="nt-or-lista" class="nota-origenes">${fuente.map(fila).join('') || '<p class="vacio">No hay registros.</p>'}</div>
+    <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button></div>`);
+  $('#nt-or-buscar').oninput = (e) => {
+    const q = norm(e.target.value).trim();
+    $$('#nt-or-lista [data-orid]').forEach((b) => (b.hidden = q && !b.dataset.busca.includes(q)));
+  };
+  $('#nt-or-lista').onclick = async (e) => {
+    const b = e.target.closest('[data-orid]'); if (!b) return;
+    const x = fuente.find((y) => y.id === b.dataset.orid); if (!x) return;
+    const ya = notasDeOrigen(tipo, x.id);
+    cerrarModal();
+    if (ya.length && !await confirmar(`Este registro ya tiene la nota de entrega ${ya.map((n) => numNota(n.numero)).join(', ')}. ¿Crear otra de todas formas?`)) return;
+    if (esRep) notaDesdeReparacion(x); else notaDesdePresupuesto(x);
+  };
+}
+
+// ===================== EDITOR =====================
+function lineasHTML(n, editable) {
+  if (!editable) {
+    return itemsNota(n).map((it) => `<tr>
+      <td>${esc(it.unidad)}</td><td class="num">${fmtCant(it.cant)}</td><td>${esc(it.desc)}</td><td>${esc(it.sku)}</td>
+      <td class="num">${Number.isFinite(it.costo) ? fmtUSD(it.costo) : '—'}</td><td class="num">${fmtUSD(n0(it.pvp))}</td>
+      <td class="num">${fmtUSD(lineaPVP(it))}</td><td class="num">${fmtUSD(lineaPVP(it) - lineaCosto(it))}</td><td></td>
+    </tr>`).join('');
+  }
+  return n.items.map((it, i) => `<tr data-nl="${i}">
+    <td><select data-ni="unidad" aria-label="Tipo">${[...new Set([...UNIDADES, it.unidad || 'Und.'])].map((u) => `<option ${u === it.unidad ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></td>
+    <td class="num"><input data-ni="cant" inputmode="decimal" value="${fmtCant(it.cant)}" aria-label="Cantidad" class="nt-num"></td>
+    <td><input data-ni="desc" value="${esc(it.desc)}" placeholder="Descripción" aria-label="Descripción" class="nt-desc"></td>
+    <td><input data-ni="sku" value="${esc(it.sku)}" placeholder="—" aria-label="SKU" class="nt-sku"></td>
+    <td class="num"><input data-ni="costo" inputmode="decimal" value="${esc(fmtCampo(it.costo))}" placeholder="0.00" aria-label="Costo unitario" class="nt-num"></td>
+    <td class="num"><input data-ni="pvp" inputmode="decimal" value="${esc(fmtCampo(it.pvp))}" placeholder="0.00" aria-label="PVP unitario" class="nt-num"></td>
+    <td class="num" data-nt-tot>${fmtUSD(lineaPVP(it))}</td>
+    <td class="num" data-nt-gan>${fmtUSD(lineaPVP(it) - lineaCosto(it))}</td>
+    <td><button type="button" class="btn tiny ghost" data-nt="quitar" title="Quitar línea">✕</button></td>
+  </tr>`).join('');
+}
+
+function totalesHTML(n) {
+  const t = totalesNota(n);
+  return `<div><span>Total facturado (PVP):</span><strong>${fmtUSD(t.total)} USD</strong></div>
+    <div><span>Costo:</span><span>${fmtUSD(t.costo)}</span></div>
+    <div><span>Ganancia (PVP − costo):</span><strong class="${t.ganancia < 0 ? 'neg' : ''}">${fmtUSD(t.ganancia)}</strong></div>
+    <div><span>Mano de obra (M/o):</span><span>${fmtUSD(t.mo)}</span></div>
+    <div><span>Técnico ${esc(n.tecnico || '(sin asignar)')} · 40 % M/o:</span><span>${fmtUSD(t.comision)}</span></div>`;
+}
+
+function pintarEditorNota() {
+  const cont = $('#tab-notas'); const n = notaEdit; if (!cont || !n) return;
+  const cerrada = n.estado === 'cerrada';
+  const otro = n.tecnico && !tecnicos().includes(n.tecnico);
+  cont.innerHTML = `<div class="card nota-editor">
+    <div class="form-head">
+      <h2>Nota de entrega ${numNota(n.numero)} <span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span></h2>
+      <button type="button" class="btn small ghost" data-nt="volver">← Volver al listado</button>
+    </div>
+    ${n.origen ? `<p class="hint">Origen: ${origenTexto(n)}</p>` : ''}
+    <div class="grid">
+      <label>N° de nota<input id="nt-numero" inputmode="numeric" value="${n.numero}" ${cerrada ? 'readonly' : ''}></label>
+      <label>Fecha<input id="nt-fecha" type="date" value="${n.fecha}" ${cerrada ? 'readonly' : ''}></label>
+      ${cerrada ? `<label>Técnico<input value="${esc(n.tecnico || '—')}" readonly></label>` : `<label>Técnico (recibe el 40 % de la M/o)<select id="nt-tecnico">${opcionesTecnico(n.tecnico)}</select>
+        <input id="nt-tecnico-otro" value="${otro ? esc(n.tecnico) : ''}" placeholder="Nombre del técnico" ${otro ? '' : 'hidden'}></label>`}
+    </div>
+    <h3 class="subtitulo">Cliente</h3>
+    ${cerrada ? '' : `<input type="search" id="nt-buscar-veh" placeholder="Buscar cliente registrado por nombre, teléfono o placa…" autocomplete="off">
+    <div id="nt-res-veh" class="resultados"></div>`}
+    <div class="grid" style="margin-top:8px">
+      <label>Cliente<input id="nt-cliente" value="${esc(n.cliente)}" ${cerrada ? 'readonly' : ''}></label>
+      <label>Teléfono<input id="nt-telefono" value="${esc(n.telefono)}" ${cerrada ? 'readonly' : ''}></label>
+      <label>Vehículo<input id="nt-vehiculo" value="${esc(n.vehiculo)}" ${cerrada ? 'readonly' : ''}></label>
+    </div>
+    <h3 class="subtitulo">Ítems</h3>
+    <div class="table-wrap">
+      <table class="nota-items">
+        <thead><tr><th>Tipo</th><th class="num">Cant.</th><th>Descripción</th><th>SKU</th><th class="num">Costo unit.</th><th class="num">PVP unit.</th><th class="num">Total PVP</th><th class="num">Ganancia</th><th></th></tr></thead>
+        <tbody id="nt-lineas">${lineasHTML(n, !cerrada)}</tbody>
+      </table>
+    </div>
+    ${cerrada ? '' : '<button type="button" class="btn small ghost" data-nt="linea">+ Agregar línea</button> <span class="hint">Tipo "M/o" = mano de obra (se asigna al técnico de la nota).</span>'}
+    <div class="nota-totales" id="nt-totales">${totalesHTML(n)}</div>
+    ${cerrada ? `<div class="nota-pagos-cerrada"><strong>Pagado el ${fmtFecha(n.fechaCierre)}${n.cerradoPor ? ' · ' + esc(n.cerradoPor) : ''}:</strong>
+      <ul>${n.pagos.map((p) => `<li>${esc(nombreMetodo(p.metodo))}: <strong>${fmtUSD(p.monto)}</strong>${p.ref ? ' · Ref. ' + esc(p.ref) : ''}</li>`).join('')}</ul></div>` : ''}
+    <label class="full">Notas internas<textarea id="nt-notas" rows="2" ${cerrada ? 'readonly' : ''}>${esc(n.notas)}</textarea></label>
+    <div class="actions">
+      ${cerrada
+        ? '<button type="button" class="btn ghost" data-nt="reabrir">Reabrir para corregir</button><button type="button" class="btn ghost" data-nt="pdf">PDF</button>'
+        : `${(db.notas || []).some((x) => x.id === n.id) ? '<button type="button" class="btn danger" data-nt="eliminar">Eliminar</button>' : ''}
+           <button type="button" class="btn ghost" data-nt="pdf">PDF</button>
+           <button type="button" class="btn ghost" data-nt="guardar">Guardar</button>
+           <button type="button" class="btn primary" data-nt="cerrar">Cerrar nota y cobrar</button>`}
+    </div>
+  </div>`;
+}
+
+function leerEditorNota() {
+  const n = notaEdit; if (!n || n.estado === 'cerrada') return;
+  const num = parseInt(soloDigitos($('#nt-numero').value), 10);
+  if (num > 0) n.numero = num;
+  n.fecha = $('#nt-fecha').value || n.fecha;
+  const t = $('#nt-tecnico').value;
+  n.tecnico = t === '__otro' ? $('#nt-tecnico-otro').value.trim() : t;
+  n.cliente = $('#nt-cliente').value.trim();
+  n.telefono = $('#nt-telefono').value.trim();
+  n.vehiculo = $('#nt-vehiculo').value.trim();
+  n.notas = $('#nt-notas').value;
+  n.items = $$('#nt-lineas tr[data-nl]').map((tr) => {
+    const g = (k) => tr.querySelector(`[data-ni="${k}"]`).value;
+    const cant = parseDec(g('cant'));
+    return { cant: Number.isFinite(cant) ? cant : 1, unidad: g('unidad') || 'Und.', desc: g('desc').trim(), sku: g('sku').trim(), costo: parseDec(g('costo')), pvp: parseDec(g('pvp')) };
+  });
+}
+
+function actualizarTotalesNota() {
+  leerEditorNota();
+  $$('#nt-lineas tr[data-nl]').forEach((tr, i) => {
+    const it = notaEdit.items[i];
+    tr.querySelector('[data-nt-tot]').textContent = fmtUSD(lineaPVP(it));
+    tr.querySelector('[data-nt-gan]').textContent = fmtUSD(lineaPVP(it) - lineaCosto(it));
+  });
+  $('#nt-totales').innerHTML = totalesHTML(notaEdit);
+}
+
+function validarNota(n) {
+  if (!(n.numero > 0)) return 'Indica el número de la nota.';
+  if ((db.notas || []).some((x) => x.id !== n.id && x.numero === n.numero)) return `Ya existe la nota de entrega ${numNota(n.numero)}. Usa otro número.`;
+  if (!itemsNota(n).length) return 'Agrega al menos un ítem.';
+  return '';
+}
+
+// Copia de trabajo (los costos/PVP vacíos se guardan como null y en pantalla son NaN)
+function clonarNota(n) {
+  const c = JSON.parse(JSON.stringify(n));
+  c.items.forEach((it) => { if (it.costo === null) it.costo = NaN; if (it.pvp === null) it.pvp = NaN; });
+  return c;
+}
+
+async function guardarNota(silencioso = false, leer = true) {
+  if (leer) leerEditorNota();
+  const n = notaEdit;
+  const err = validarNota(n); if (err) { await avisar(err); return false; }
+  n.items = itemsNota(n);
+  n.actualizado = new Date().toISOString();
+  const i = db.notas.findIndex((x) => x.id === n.id);
+  const copia = clonarNota(n);
+  if (i >= 0) db.notas[i] = copia; else db.notas.push(copia);
+  notaEdit = clonarNota(copia);
+  notaDirty = false;
+  await guardar();
+  if (!silencioso) toast(`Nota ${numNota(n.numero)} guardada`);
+  return true;
+}
+
+// ---------- Cerrar: métodos de pago obligatorios ----------
+function ultimoMetodo() { try { const m = localStorage.getItem(METODO_KEY); return METODOS_PAGO.some((x) => x.id === m) ? m : METODOS_PAGO[0].id; } catch { return METODOS_PAGO[0].id; } }
+
+async function cerrarNota() {
+  leerEditorNota();
+  const n = notaEdit;
+  const err = validarNota(n); if (err) { await avisar(err); return; }
+  const t = totalesNota(n);
+  if (!(t.total > 0)) { await avisar('El total de la nota debe ser mayor que 0 para cerrarla.'); return; }
+  const sinPvp = itemsNota(n).filter((it) => !Number.isFinite(it.pvp)).length;
+  if (sinPvp) { await avisar(`Hay ${sinPvp} línea(s) sin PVP. Completa el precio de venta antes de cerrar.`); return; }
+  const sinCosto = itemsNota(n).filter((it) => !esMO(it) && !Number.isFinite(it.costo)).length;
+  if (sinCosto && !await confirmar(`Hay ${sinCosto} línea(s) sin costo: se tomará costo 0 y la ganancia será todo el PVP. ¿Continuar?`)) return;
+  const previos = n.pagosPrevios?.length ? n.pagosPrevios : [{ metodo: ultimoMetodo(), monto: t.total, ref: '' }];
+  let pagos = previos.map((p) => ({ ...p }));
+  const filaPago = (p, i) => `<div class="pago-fila" data-pi="${i}">
+      <select data-pg="metodo" aria-label="Método de pago">${METODOS_PAGO.map((m) => `<option value="${m.id}" ${m.id === p.metodo ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select>
+      <input data-pg="monto" inputmode="decimal" value="${esc(fmtCampo(p.monto))}" aria-label="Monto USD" placeholder="Monto USD">
+      <input data-pg="ref" value="${esc(p.ref || '')}" placeholder="Referencia (opcional)" aria-label="Referencia">
+      ${pagos.length > 1 ? '<button type="button" class="btn tiny ghost" data-pg="quitar" title="Quitar">✕</button>' : ''}
+    </div>`;
+  const pintar = () => {
+    $('#pagos-lista').innerHTML = pagos.map(filaPago).join('');
+    estado();
+  };
+  const leer = () => {
+    pagos = $$('#pagos-lista .pago-fila').map((f) => ({ metodo: f.querySelector('[data-pg="metodo"]').value, monto: parseDec(f.querySelector('[data-pg="monto"]').value), ref: f.querySelector('[data-pg="ref"]').value.trim() }));
+  };
+  const estado = () => {
+    const suma = r2(pagos.reduce((a, p) => a + n0(p.monto), 0));
+    const falta = r2(t.total - suma);
+    const el = $('#pagos-estado');
+    el.className = 'pagos-estado ' + (Math.abs(falta) < 0.005 ? 'ok' : 'mal');
+    el.textContent = Math.abs(falta) < 0.005 ? `✓ Pagos completos: ${fmtUSD(suma)} USD` : falta > 0 ? `Falta asignar ${fmtUSD(falta)} USD (pagado ${fmtUSD(suma)} de ${fmtUSD(t.total)})` : `Sobran ${fmtUSD(-falta)} USD: los pagos superan el total`;
+  };
+  abrirModal(`
+    <h3>Cerrar nota ${numNota(n.numero)}</h3>
+    <p>Total a cobrar: <strong>${fmtUSD(t.total)} USD</strong></p>
+    <p class="hint">Indica cómo pagó el cliente. Para un pago combinado pulsa "Añadir método de pago": los montos deben sumar el total.</p>
+    <div id="pagos-lista"></div>
+    <button type="button" class="btn small ghost" id="pago-anadir">+ Añadir método de pago</button>
+    <p id="pagos-estado" class="pagos-estado"></p>
+    <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button type="button" class="btn primary" id="pago-confirmar">Cerrar nota</button></div>`);
+  pintar();
+  $('#pagos-lista').addEventListener('input', (e) => {
+    leer();
+    // Al cambiar un monto, la última línea toma lo que falta (se puede editar igual)
+    const fila = e.target.closest('.pago-fila');
+    const idx = Number(fila?.dataset.pi);
+    if (e.target.dataset.pg === 'monto' && pagos.length > 1 && idx !== pagos.length - 1) {
+      const otros = pagos.slice(0, -1).reduce((a, p) => a + n0(p.monto), 0);
+      pagos[pagos.length - 1].monto = Math.max(0, r2(t.total - otros));
+      $$('#pagos-lista .pago-fila').at(-1).querySelector('[data-pg="monto"]').value = fmtCampo(pagos[pagos.length - 1].monto);
+    }
+    estado();
+  });
+  $('#pagos-lista').addEventListener('change', () => { leer(); estado(); });
+  $('#pagos-lista').addEventListener('click', (e) => {
+    if (e.target.dataset.pg !== 'quitar') return;
+    leer(); pagos.splice(Number(e.target.closest('.pago-fila').dataset.pi), 1); pintar();
+  });
+  $('#pago-anadir').onclick = () => {
+    leer();
+    const suma = pagos.reduce((a, p) => a + n0(p.monto), 0);
+    const usados = new Set(pagos.map((p) => p.metodo));
+    const metodo = (METODOS_PAGO.find((m) => !usados.has(m.id)) || METODOS_PAGO[0]).id;
+    pagos.push({ metodo, monto: Math.max(0, r2(t.total - suma)), ref: '' });
+    pintar();
+    $$('#pagos-lista [data-pg="monto"]').at(-1).focus();
+  };
+  $('#pago-confirmar').onclick = async () => {
+    leer();
+    if (pagos.some((p) => !Number.isFinite(p.monto) || p.monto <= 0)) { await avisar('Cada método de pago debe tener un monto mayor que 0 (quita las líneas que no uses).'); return; }
+    const suma = r2(pagos.reduce((a, p) => a + p.monto, 0));
+    if (Math.abs(suma - t.total) >= 0.005) { await avisar(`Los pagos suman ${fmtUSD(suma)} USD y el total es ${fmtUSD(t.total)} USD. Deben coincidir.`); return; }
+    // Unir líneas repetidas del mismo método
+    const unidos = [];
+    pagos.forEach((p) => { const u = unidos.find((x) => x.metodo === p.metodo); if (u) { u.monto = r2(u.monto + p.monto); if (p.ref) u.ref = [u.ref, p.ref].filter(Boolean).join(' / '); } else unidos.push({ ...p, monto: r2(p.monto) }); });
+    cerrarModal();
+    try { localStorage.setItem(METODO_KEY, unidos[0].metodo); } catch { /* sin almacenamiento */ }
+    n.items.forEach((it) => { if (!esMO(it) && !Number.isFinite(it.costo)) it.costo = 0; if (esMO(it) && !Number.isFinite(it.costo)) it.costo = 0; });
+    Object.assign(n, { estado: 'cerrada', pagos: unidos, fechaCierre: hoyISO(), cerradoEn: new Date().toISOString(), cerradoPor: quienSoy() });
+    delete n.pagosPrevios;
+    anotarEnReparacion(n);
+    if (await guardarNota(true)) toast(`Nota ${numNota(n.numero)} cerrada · ${unidos.map((p) => nombreMetodo(p.metodo) + ' ' + fmtUSD(p.monto)).join(' + ')}`);
+  };
+}
+
+// Coloca el N° de esta nota en la reparación de origen si todavía no tenía uno
+function anotarEnReparacion(n) {
+  const rid = n.origen?.reparacionId; if (!rid) return;
+  const r = (db.reparaciones || []).find((x) => x.id === rid);
+  if (!r || (r.notaEntrega || '').trim()) return;
+  if (typeof repEdit !== 'undefined' && repEdit && repEdit.id === rid) return; // está abierta en pantalla
+  r.notaEntrega = String(n.numero);
+  r.actualizado = new Date().toISOString();
+}
+
+async function reabrirNota() {
+  const n = notaEdit;
+  if (!await confirmar(`¿Reabrir la nota ${numNota(n.numero)} para corregirla?\n\nSus pagos se quitan de las cuentas hasta que la vuelvas a cerrar.`)) return;
+  Object.assign(n, { estado: 'abierta', pagosPrevios: n.pagos, pagos: [], fechaCierre: null, cerradoEn: '', cerradoPor: '' });
+  await guardarNota(true, false);
+  notaDirty = true; pintarEditorNota();
+  toast('Nota reabierta');
+}
+
+async function eliminarNota() {
+  const n = notaEdit;
+  if (!await confirmar(`¿Eliminar la nota de entrega ${numNota(n.numero)}? No se puede deshacer.`)) return;
+  db.notas = db.notas.filter((x) => x.id !== n.id);
+  notaEdit = null; notaDirty = false;
+  await guardar();
+  toast('Nota eliminada');
+}
+
+async function volverListaNotas() {
+  if (notaDirty && notaEdit?.estado !== 'cerrada' && !await confirmarSinGuardar()) return;
+  notaEdit = null; notaDirty = false; pintarNotas(); window.scrollTo(0, 0);
+}
+
+// ---------- PDF para el cliente (sin costos) ----------
+function docNotaHTML(n) {
+  const its = itemsNota(n); const t = totalesNota(n);
+  return `<div class="doc doc-print">
+    <div class="doc-head">
+      <img class="doc-logo" src="img/logo.png" alt="Jacks">
+      <div class="doc-empresa">
+        <div class="doc-nombre">${EMPRESA.nombre}</div>
+        <div>${EMPRESA.direccion}</div><div>Telf: ${EMPRESA.telefono}</div><div>R.I.F: ${EMPRESA.rif}</div>
+      </div>
+    </div>
+    <div class="doc-numero">NOTA DE ENTREGA ${numNota(n.numero)}</div>
+    <div class="doc-box">
+      <div class="doc-fila2"><div>CLIENTE: ${esc(n.cliente)}</div><div class="r">FECHA: ${fmtFecha(n.fecha)}</div></div>
+      <div class="doc-fila2"><div>TELÉFONO: ${esc(n.telefono)}</div><div class="r">VEHÍCULO: ${esc(n.vehiculo)}</div></div>
+    </div>
+    <table class="doc-items">
+      <thead><tr><th>CANTIDAD</th><th>DESCRIPCIÓN</th><th>SKU</th><th class="num">PRECIO USD</th><th class="num">TOTAL USD</th></tr></thead>
+      <tbody>${its.map((it) => `<tr><td>${fmtCant(it.cant)} ${esc(it.unidad)}</td><td>${esc(it.desc)}</td><td>${esc(it.sku)}</td><td class="num">${fmtUSD(n0(it.pvp))}</td><td class="num">${fmtUSD(lineaPVP(it))}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="doc-totales">
+      <div>TOTAL DE ITEMS: ${its.length}</div>
+      <div class="doc-sumas"><div class="total"><span>TOTAL USD:</span><span>${fmtUSD(t.total)}</span></div></div>
+    </div>
+    ${n.estado === 'cerrada' ? `<div class="doc-obs"><div class="lbl">Forma de pago</div><div class="obs-texto">${n.pagos.map((p) => `${esc(nombreMetodo(p.metodo))}: ${fmtUSD(p.monto)} USD`).join('<br>')}</div></div>` : ''}
+  </div>`;
+}
+const pdfNota = (n) => imprimirDocumento(docNotaHTML(n), `Nota de entrega ${numNota(n.numero).slice(1)}${n.cliente ? ' - ' + n.cliente : ''}`);
+
+// ===================== ADMINISTRACIÓN: RESUMEN Y CUENTAS =====================
+const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const nombreMes = (m) => { const [y, mm] = m.split('-').map(Number); return `${NOMBRES_MES[mm - 1]} ${y}`; };
+function moverMes(m, d) { const [y, mm] = m.split('-').map(Number); const x = new Date(y, mm - 1 + d, 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; }
+
+function pintarAdmin() {
+  const cont = $('#tab-admin'); if (!cont) return;
+  cont.innerHTML = `<div class="subtabs">
+      <button class="subtab ${admSub === 'resumen' ? 'active' : ''}" data-adm="resumen">Resumen del mes</button>
+      <button class="subtab ${admSub === 'cuentas' ? 'active' : ''}" data-adm="cuentas">Cuentas</button>
+    </div>
+    <div id="adm-cuerpo">${admSub === 'resumen' ? resumenHTML() : admCuenta ? detalleCuentaHTML(admCuenta) : cuentasHTML()}</div>`;
+}
+
+function resumenHTML() {
+  const r = resumenMes(admMes);
+  const tecs = Object.entries(r.tecnicos).sort((a, b) => b[1].mo - a[1].mo);
+  return `<div class="card">
+    <div class="form-head">
+      <h2>Resumen de ${nombreMes(admMes)}</h2>
+      <div class="mes-sel">
+        <button class="btn small ghost" data-adm="mes-prev" aria-label="Mes anterior">‹</button>
+        <input type="month" id="adm-mes" value="${admMes}">
+        <button class="btn small ghost" data-adm="mes-next" aria-label="Mes siguiente">›</button>
+      </div>
+    </div>
+    <p class="hint">Cuenta las notas de entrega <strong>cerradas</strong> con fecha de este mes (${r.notas} nota${r.notas === 1 ? '' : 's'}). Los retiros de las cuentas no afectan estas cifras.</p>
+    <div class="kpis">
+      <div class="kpi"><span>Total facturado</span><strong>${fmtUSD(r.total)}</strong><small>USD</small></div>
+      <div class="kpi"><span>Costo</span><strong>${fmtUSD(r.costo)}</strong><small>USD</small></div>
+      <div class="kpi destacado"><span>Ganancia total (PVP − costo)</span><strong>${fmtUSD(r.ganancia)}</strong><small>USD</small></div>
+      <div class="kpi"><span>Mano de obra facturada</span><strong>${fmtUSD(r.mo)}</strong><small>USD</small></div>
+      <div class="kpi"><span>Técnicos (40 % de la M/o)</span><strong>${fmtUSD(r.comision)}</strong><small>USD</small></div>
+      <div class="kpi"><span>Ganancia después de técnicos</span><strong>${fmtUSD(r.ganancia - r.comision)}</strong><small>USD</small></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Mano de obra por técnico</h2>
+    <p class="hint">Cada línea "M/o" de una nota se asigna al técnico de esa nota. El técnico gana el 40 % (40 $ por cada 100 $).</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Técnico</th><th class="num">Notas</th><th class="num">M/o facturada</th><th class="num">Le corresponde (40 %)</th></tr></thead>
+      <tbody>${tecs.map(([k, x]) => `<tr><td>${k ? esc(k) : '<span class="neg">Sin técnico asignado</span>'}</td><td class="num">${x.notas}</td><td class="num">${fmtUSD(x.mo)}</td><td class="num"><strong>${fmtUSD(x.comision)}</strong></td></tr>`).join('')}</tbody>
+      ${tecs.length ? `<tfoot><tr><th>Total</th><th></th><th class="num">${fmtUSD(r.mo)}</th><th class="num">${fmtUSD(r.comision)}</th></tr></tfoot>` : ''}
+    </table></div>
+    ${tecs.length ? '' : '<p class="vacio">No hay mano de obra facturada este mes.</p>'}
+  </div>
+  <div class="card">
+    <h2>Cobrado por método de pago</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Método</th><th class="num">Cobrado en el mes</th></tr></thead>
+      <tbody>${METODOS_PAGO.map((m) => `<tr><td>${esc(m.n)}</td><td class="num">${fmtUSD(r.metodos[m.id] || 0)}</td></tr>`).join('')}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function cuentasHTML() {
+  return `<div class="card">
+    <h2>Cuentas</h2>
+    <p class="hint">Cada método de pago es una cuenta. El saldo suma los pagos de las notas cerradas y resta los retiros. Toca una cuenta para ver sus movimientos.</p>
+    <div class="cuentas">${METODOS_PAGO.map((m) => {
+      const s = saldoCuenta(m.id);
+      return `<div class="cuenta" data-cuenta="${m.id}" role="button" tabindex="0">
+        <span class="cuenta-nombre">${esc(m.n)}</span>
+        <strong class="cuenta-saldo ${s < 0 ? 'neg' : ''}">${fmtUSD(s)} <small>USD</small></strong>
+        <button type="button" class="btn small ghost" data-adm="retirar" data-cuenta="${m.id}">Retirar saldo</button>
+      </div>`;
+    }).join('')}</div>
+  </div>`;
+}
+
+function detalleCuentaHTML(cuenta) {
+  const movs = movimientosCuenta(cuenta);
+  const s = movs.at(-1)?.saldo || 0;
+  return `<div class="card">
+    <div class="form-head">
+      <div><h2>${esc(nombreMetodo(cuenta))}</h2><p class="hint" style="margin:0">Saldo actual: <strong class="${s < 0 ? 'neg' : ''}">${fmtUSD(s)} USD</strong></p></div>
+      <div class="nota-nuevas">
+        <button type="button" class="btn primary" data-adm="retirar" data-cuenta="${cuenta}">Retirar saldo</button>
+        <button type="button" class="btn small ghost" data-adm="cuentas">← Todas las cuentas</button>
+      </div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Ingreso</th><th class="num">Retiro</th><th class="num">Saldo</th><th></th></tr></thead>
+      <tbody>${movs.map((m) => `<tr>
+        <td>${fmtFecha(m.fecha)}</td>
+        <td>${m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
+        <td class="num pos">${m.monto > 0 ? fmtUSD(m.monto) : ''}</td>
+        <td class="num neg">${m.monto < 0 ? fmtUSD(-m.monto) : ''}</td>
+        <td class="num"><strong>${fmtUSD(m.saldo)}</strong></td>
+        <td>${m.tipo === 'retiro' ? `<button type="button" class="btn tiny ghost" data-adm="borrar-retiro" data-mid="${m.id}" title="Eliminar retiro">✕</button>` : ''}</td>
+      </tr>`).join('')}</tbody>
+    </table></div>
+    ${movs.length ? '' : '<p class="vacio">Esta cuenta todavía no tiene movimientos.</p>'}
+  </div>`;
+}
+
+function formRetiro(cuenta) {
+  const saldo = saldoCuenta(cuenta);
+  abrirModal(`
+    <h3>Retirar saldo · ${esc(nombreMetodo(cuenta))}</h3>
+    <p>Saldo disponible: <strong>${fmtUSD(saldo)} USD</strong></p>
+    <p class="hint">El retiro baja el saldo de esta cuenta. No cambia las ganancias del resumen.</p>
+    <form id="form-retiro">
+      <div class="grid">
+        <label>Monto USD *<input name="monto" inputmode="decimal" required placeholder="0.00"></label>
+        <label>Fecha<input name="fecha" type="date" value="${hoyISO()}" required></label>
+      </div>
+      <label class="full">Motivo<input name="motivo" placeholder="Ej: pago a proveedor, retiro personal…"></label>
+      <p id="retiro-msg" class="hint" style="color:var(--bad)"></p>
+      <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button class="btn primary">Registrar retiro</button></div>
+    </form>`);
+  setTimeout(() => $('#form-retiro [name="monto"]').focus(), 30);
+  $('#form-retiro').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target; const monto = r2(parseDec(f.monto.value));
+    if (!(monto > 0)) { $('#retiro-msg').textContent = 'Escribe un monto mayor que 0.'; return; }
+    if (monto > saldo + 0.001) { $('#retiro-msg').textContent = `El monto supera el saldo disponible (${fmtUSD(saldo)} USD).`; return; }
+    db.movimientos.push({ id: uid(), tipo: 'retiro', cuenta, monto, fecha: f.fecha.value || hoyISO(), motivo: f.motivo.value.trim(), creado: new Date().toISOString(), por: quienSoy() });
+    cerrarModal();
+    await guardar();
+    toast(`Retiro de ${fmtUSD(monto)} USD registrado en ${nombreMetodo(cuenta)}`);
+  };
+}
+
+// ===================== EVENTOS =====================
+function initNotas() {
+  if (!db.notas) db.notas = [];
+  if (!db.movimientos) db.movimientos = [];
+  // Los datos cargados antes de que existiera este archivo se validan ahora
+  normalizarNotas(db, {
+    id: (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : null),
+    fecha: (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null),
+    num: (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null),
+    lista: (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []),
+  });
+  const tn = $('#tab-notas'); const ta = $('#tab-admin');
+  tn.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-nt]');
+    if (!b) {
+      const tr = e.target.closest('[data-ntid]'); if (!tr || notaEdit) return;
+      const n = db.notas.find((x) => x.id === tr.dataset.ntid); if (!n) return;
+      if (e.target.closest('[data-ntl="pdf"]')) return pdfNota(n);
+      notaEdit = clonarNota(n);
+      notaDirty = false; pintarEditorNota(); window.scrollTo(0, 0);
+      return;
+    }
+    const a = b.dataset.nt;
+    if (a === 'nueva') abrirNotaNueva();
+    if (a === 'desde-rep') elegirOrigen('reparacion');
+    if (a === 'desde-pres') elegirOrigen('presupuesto');
+    if (a === 'volver') volverListaNotas();
+    if (a === 'linea') { leerEditorNota(); notaEdit.items.push(lineaVacia()); notaDirty = true; pintarEditorNota(); $$('#nt-lineas [data-ni="desc"]').at(-1)?.focus(); }
+    if (a === 'quitar') { leerEditorNota(); notaEdit.items.splice(Number(b.closest('tr').dataset.nl), 1); if (!notaEdit.items.length) notaEdit.items.push(lineaVacia()); notaDirty = true; pintarEditorNota(); }
+    if (a === 'guardar') guardarNota();
+    if (a === 'cerrar') cerrarNota();
+    if (a === 'reabrir') reabrirNota();
+    if (a === 'eliminar') eliminarNota();
+    if (a === 'pdf') { leerEditorNota(); pdfNota(notaEdit); }
+  });
+  tn.addEventListener('input', (e) => {
+    if (e.target.id === 'nt-buscar') { notaFiltro.q = e.target.value; pintarNotas(); const i = $('#nt-buscar'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
+    if (e.target.id === 'nt-buscar-veh') {
+      const res = buscarVehiculos(e.target.value).slice(0, 8);
+      $('#nt-res-veh').innerHTML = res.map((v) => { const c = cliente(v.clienteId) || {}; return `<div class="resultado" data-ntveh="${v.id}"><div><strong>${esc(c.nombre || '—')}</strong><br><small>${esc(etiquetaVehiculo(v))} · ${esc(c.telefono || '')}</small></div><strong>${esc(v.placa)}</strong></div>`; }).join('');
+      return;
+    }
+    if (!notaEdit) return;
+    notaDirty = true;
+    if (e.target.closest('#nt-lineas')) actualizarTotalesNota();
+  });
+  tn.addEventListener('change', (e) => {
+    if (e.target.id === 'nt-filtro') { notaFiltro.estado = e.target.value; pintarNotas(); return; }
+    if (!notaEdit) return;
+    notaDirty = true;
+    if (e.target.id === 'nt-tecnico') { const o = $('#nt-tecnico-otro'); o.hidden = e.target.value !== '__otro'; if (!o.hidden) o.focus(); }
+    if (e.target.dataset.ni === 'unidad' || e.target.id === 'nt-tecnico' || e.target.id === 'nt-tecnico-otro') actualizarTotalesNota();
+  });
+  tn.addEventListener('click', (e) => {
+    const r = e.target.closest('[data-ntveh]'); if (!r || !notaEdit) return;
+    const v = vehiculo(r.dataset.ntveh); if (!v) return;
+    const c = cliente(v.clienteId);
+    leerEditorNota();
+    Object.assign(notaEdit, { vehiculoId: v.id, cliente: c?.nombre || '', telefono: c?.telefono || '', vehiculo: `${v.marca} ${v.modelo}${v.anio ? ' ' + v.anio : ''} · ${v.placa}` });
+    notaDirty = true; pintarEditorNota();
+  });
+
+  ta.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-adm]');
+    if (!b) { const c = e.target.closest('[data-cuenta]'); if (c) { admCuenta = c.dataset.cuenta; pintarAdmin(); window.scrollTo(0, 0); } return; }
+    const a = b.dataset.adm;
+    if (a === 'resumen' || a === 'cuentas') { admSub = a; admCuenta = null; pintarAdmin(); }
+    if (a === 'mes-prev') { admMes = moverMes(admMes, -1); pintarAdmin(); }
+    if (a === 'mes-next') { admMes = moverMes(admMes, 1); pintarAdmin(); }
+    if (a === 'retirar') { e.stopPropagation(); formRetiro(b.dataset.cuenta); }
+    if (a === 'ver-nota') {
+      const n = db.notas.find((x) => x.id === b.dataset.ntid); if (!n) return;
+      if (notaDirty && !await confirmarSinGuardar()) return;
+      notaDirty = false;
+      $('.tab[data-tab="notas"]').click();
+      notaEdit = clonarNota(n); notaDirty = false; pintarEditorNota();
+    }
+    if (a === 'borrar-retiro') {
+      const m = db.movimientos.find((x) => x.id === b.dataset.mid); if (!m) return;
+      if (!await confirmar(`¿Eliminar el retiro de ${fmtUSD(m.monto)} USD del ${fmtFecha(m.fecha)}? El saldo de la cuenta vuelve a subir.`)) return;
+      db.movimientos = db.movimientos.filter((x) => x.id !== m.id);
+      await guardar();
+      toast('Retiro eliminado');
+    }
+  });
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.cuenta')) e.target.click(); });
+  ta.addEventListener('change', (e) => { if (e.target.id === 'adm-mes' && /^\d{4}-\d{2}$/.test(e.target.value)) { admMes = e.target.value; pintarAdmin(); } });
+  window.addEventListener('beforeunload', (e) => { if (notaDirty) { e.preventDefault(); e.returnValue = ''; } });
+  renderNotas();
+}
+
+initNotas();

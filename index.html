@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jacks4WD">
-<link rel="stylesheet" href="styles.css?v=ccb87b2bbc">
+<link rel="stylesheet" href="styles.css?v=38648d556b">
 </head>
 <body>
 <header class="topbar">
@@ -39,6 +39,8 @@
   <button class="tab" data-tab="citas">Citas</button>
   <button class="tab" data-tab="revisiones">Revisiones</button>
   <button class="tab" data-tab="presupuestos" id="tab-btn-presupuestos">Presupuestos</button>
+  <button class="tab solo-admin" data-tab="notas">Notas de entrega</button>
+  <button class="tab solo-admin" data-tab="admin">Administración</button>
   <button class="tab solo-admin" data-tab="clientes">Clientes</button>
   <button class="tab solo-admin" data-tab="recordatorios">Recordatorios <span id="badge-recordatorios" class="badge" hidden>0</span></button>
 </nav>
@@ -139,6 +141,10 @@
     </div>
   </div>
   </section>
+
+  <!-- ============ NOTAS DE ENTREGA y ADMINISTRACIÓN (solo admin, notas.js) ============ -->
+  <section id="tab-notas" class="panel"></section>
+  <section id="tab-admin" class="panel"></section>
 
   <!-- ============ CLIENTES (solo admin) ============ -->
   <section id="tab-clientes" class="panel"></section>
@@ -348,13 +354,14 @@
 <script src="nube-config.js?v=549ba105a0"></script>
 <script src="garantias-datos.js?v=a258058eab"></script>
 <script src="aceites-fotos.js?v=0db4da2da7"></script>
-<script src="app.js?v=c0baa9d4fc"></script>
-<script src="presupuestos.js?v=ea656f6f98"></script>
+<script src="app.js?v=e24d5ae7ac"></script>
+<script src="presupuestos.js?v=7e9ea6f0a4"></script>
 <script src="revisiones.js?v=6794f3a365"></script>
 <script src="reparaciones.js?v=835a68a70a"></script>
 <script src="ingresos.js?v=1607e8ba3f"></script>
+<script src="notas.js?v=d907146c84"></script>
 <script src="configuracion.js?v=32859246bc"></script>
 <script src="clientes.js?v=e09ac00da6"></script>
-<script src="nube.js?v=c08fd96bab"></script>
+<script src="nube.js?v=51babc8c94"></script>
 </body>
 </html>

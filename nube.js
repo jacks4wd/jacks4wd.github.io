@@ -7,7 +7,7 @@
 const Nube = (() => {
   const CFG = typeof NUBE_CONFIG !== 'undefined' ? NUBE_CONFIG : null;
   const activa = !!(CFG && CFG.url && CFG.clave);
-  const TABLAS = ['clientes', 'vehiculos', 'servicios', 'citas', 'mensajes', 'aceites', 'revisiones', 'presupuestos', 'reparaciones', 'ingresos'];
+  const TABLAS = ['clientes', 'vehiculos', 'servicios', 'citas', 'mensajes', 'aceites', 'revisiones', 'presupuestos', 'reparaciones', 'ingresos', 'notas', 'movimientos'];
   const noDisponibles = new Set(); // tablas que aún no existen en Supabase
   // Lo que el rol "taller" puede escribir (el servidor lo hace cumplir de todas formas)
   // Citas y reparaciones: solo lectura para el taller.
@@ -201,7 +201,7 @@ const Nube = (() => {
   // ---------- Actualización con cambios de otros dispositivos ----------
   const editando = () => (typeof presDirty !== 'undefined' && presDirty) || (typeof repDirty !== 'undefined' && repDirty)
     || (typeof ingDirty !== 'undefined' && ingDirty) || (typeof rvDirty !== 'undefined' && rvDirty)
-    || (typeof cfgDirty !== 'undefined' && cfgDirty) || (typeof tecDirty !== 'undefined' && tecDirty) || $('#modal').open;
+    || (typeof notaDirty !== 'undefined' && notaDirty) || (typeof cfgDirty !== 'undefined' && cfgDirty) || (typeof tecDirty !== 'undefined' && tecDirty) || $('#modal').open;
 
   async function traerCambios() {
     if (!sesion || document.hidden || editando()) return;
@@ -252,7 +252,7 @@ const Nube = (() => {
     if (!esAdmin() && typeof irSubtabPres === 'function') irSubtabPres('reparaciones');
     // Si el taller estaba en una pestaña restringida, volver al inicio
     const activa = $('.tab.active')?.dataset.tab;
-    if (!esAdmin() && ['recordatorios', 'config', 'clientes'].includes(activa)) irA('registros');
+    if (!esAdmin() && ['recordatorios', 'config', 'clientes', 'notas', 'admin'].includes(activa)) irA('registros');
     if (typeof renderInicio === 'function') renderInicio();
   }
 

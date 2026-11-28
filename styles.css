@@ -823,3 +823,50 @@ body.rol-taller .solo-admin { display: none !important; }
 .rep-items-edit textarea[data-it="desc"] { width: 100%; resize: none; overflow: hidden; line-height: 1.35; font-family: inherit; display: block; min-height: 34px; }
 .doc-editor .rep-items-edit th:nth-child(4) { width: 120px; }
 .doc-editor .rep-items-edit th:nth-child(5) { width: 42px; }
+
+/* ---------- Notas de entrega, Resumen y Cuentas (notas.js) ---------- */
+.nota-nuevas { display: flex; flex-wrap: wrap; gap: 6px; }
+.estado-nota { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; vertical-align: middle; }
+.estado-nota.abierta { background: var(--warn-bg); color: var(--warn); }
+.estado-nota.cerrada { background: var(--ok-bg); color: var(--ok); }
+.nota-items td { vertical-align: middle; padding: 4px; }
+.nota-items input, .nota-items select { margin: 0; padding: 6px; }
+.nota-items .nt-num { width: 90px; text-align: right; }
+.nota-items .nt-desc { min-width: 220px; width: 100%; }
+.nota-items .nt-sku { width: 100px; }
+.nota-totales { margin: 12px 0 0 auto; max-width: 420px; display: grid; gap: 4px; background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+.nota-totales > div { display: flex; justify-content: space-between; gap: 12px; }
+.nota-pagos-cerrada { margin-top: 12px; background: var(--ok-bg); color: #14532d; border-radius: 8px; padding: 10px 12px; }
+.nota-pagos-cerrada ul { margin: 6px 0 0; padding-left: 18px; }
+.neg { color: var(--bad); }
+.pos { color: var(--ok); }
+.nota-origenes { display: grid; gap: 6px; max-height: 55vh; overflow: auto; margin-top: 8px; }
+.nota-origen { text-align: left; font: inherit; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.nota-origen:hover { background: #fff7ed; border-color: #fdba74; }
+.nota-origen small { color: var(--muted); }
+.aviso-nota { color: var(--warn); font-weight: 600; }
+.pago-fila { display: grid; grid-template-columns: minmax(160px, 1.3fr) minmax(90px, .7fr) minmax(120px, 1fr) auto; gap: 6px; margin-bottom: 6px; align-items: center; }
+.pago-fila input, .pago-fila select { margin: 0; }
+.pagos-estado { font-weight: 600; margin: 10px 0 0; }
+.pagos-estado.ok { color: var(--ok); }
+.pagos-estado.mal { color: var(--bad); }
+.mes-sel { display: flex; gap: 6px; align-items: center; }
+.mes-sel input { width: auto; margin: 0; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.kpi { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 2px; }
+.kpi span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.kpi strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.kpi small { color: var(--muted); }
+.kpi.destacado { border-color: var(--primary); background: #fff7ed; }
+.kpi.destacado strong { color: var(--primary-dark); }
+.cuentas { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.cuenta { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; background: #fff; }
+.cuenta:hover, .cuenta:focus { border-color: #fdba74; background: #fff7ed; outline: none; }
+.cuenta-nombre { font-weight: 600; }
+.cuenta-saldo { font-size: 22px; font-variant-numeric: tabular-nums; }
+.cuenta .btn { align-self: flex-start; }
+button.link { background: none; border: 0; padding: 0; font: inherit; color: var(--primary-dark); text-decoration: underline; cursor: pointer; text-align: left; }
+@media (max-width: 600px) {
+  .pago-fila { grid-template-columns: 1fr 1fr; }
+  .pago-fila [data-pg="ref"] { grid-column: 1 / -1; }
+}
