@@ -50,8 +50,9 @@ function resumenMes(mes) {
     r.total += t.total; r.costo += t.costo; r.ganancia += t.ganancia; r.mo += t.mo; r.comision += t.comision;
     if (t.mo) {
       const k = n.tecnico || '';
-      const x = r.tecnicos[k] || (r.tecnicos[k] = { notas: 0, mo: 0, comision: 0 });
+      const x = r.tecnicos[k] || (r.tecnicos[k] = { notas: 0, mo: 0, comision: 0, lista: [] });
       x.notas++; x.mo += t.mo; x.comision += t.comision;
+      x.lista.push({ id: n.id, numero: n.numero, fecha: n.fecha, cliente: n.cliente, vehiculo: n.vehiculo, mo: t.mo, comision: t.comision });
     }
     (n.pagos || []).forEach((p) => (r.metodos[p.metodo] = (r.metodos[p.metodo] || 0) + p.monto));
   });
@@ -65,7 +66,7 @@ function movimientosCuenta(cuenta) {
   const movs = [];
   (db.notas || []).filter((n) => n.estado === 'cerrada').forEach((n) => (n.pagos || []).forEach((p) => {
     if (p.metodo !== cuenta) return;
-    movs.push({ tipo: 'ingreso', fecha: n.fechaCierre || n.fecha, orden: n.cerradoEn || n.fechaCierre || '', monto: r2(p.monto), texto: `Nota de entrega ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}`, ref: p.ref || '', notaId: n.id });
+    movs.push({ tipo: 'ingreso', fecha: n.fechaCierre || n.fecha, orden: n.cerradoEn || n.fechaCierre || '', monto: r2(p.monto), texto: `Nota de entrega ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}`, vehiculo: n.vehiculo || '', ref: p.ref || '', notaId: n.id });
   }));
   (db.movimientos || []).filter((m) => m.tipo === 'retiro' && m.cuenta === cuenta).forEach((m) => {
     movs.push({ tipo: 'retiro', fecha: m.fecha, orden: m.creado || '', monto: -r2(m.monto), texto: m.motivo || 'Retiro', por: m.por || '', id: m.id });
@@ -578,9 +579,39 @@ function pintarAdmin() {
     <div id="adm-cuerpo">${admSub === 'resumen' ? resumenHTML() : admCuenta ? detalleCuentaHTML(admCuenta) : cuentasHTML()}</div>`;
 }
 
+// Íconos de las tarjetas (trazos simples, heredan el color)
+const ICONOS_ADM = {
+  banco: '<path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z"/>',
+  factura: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3"/>',
+  caja: '<path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>',
+  sube: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+  llave: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+  persona: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+};
+const iconoAdm = (k) => `<span class="tj-icono"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS_ADM[k]}</svg></span>`;
+const montoTj = (x) => `<span class="tj-monto ${x < 0 ? 'neg' : ''}">${x < 0 ? '-' : ''}$${fmtUSD(Math.abs(x))}</span>`;
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+
+// Tarjeta al estilo del sistema anterior: ícono + título, monto grande y pie gris con detalle
+function tarjetaHTML({ icono, titulo, monto, sub = '', pie = '', pieTitulo = '', clase = '', attrs = '' }) {
+  return `<div class="tj ${clase}" ${attrs}>
+    <div class="tj-cuerpo">
+      <div class="tj-titulo">${iconoAdm(icono)}<span>${esc(titulo)}</span></div>
+      ${montoTj(monto)}
+      ${sub ? `<div class="tj-sub">${sub}</div>` : ''}
+    </div>
+    ${pie ? `<div class="tj-pie">${pieTitulo ? `<span class="tj-pie-t">${esc(pieTitulo)}</span>` : ''}<div class="tj-chips">${pie}</div></div>` : ''}
+  </div>`;
+}
+
+let admTec = null; // técnico abierto en el resumen (null = ninguno)
+
 function resumenHTML() {
   const r = resumenMes(admMes);
-  const tecs = Object.entries(r.tecnicos).sort((a, b) => b[1].mo - a[1].mo);
+  // Botones: técnicos configurados + cualquiera con M/o este mes (incluye "sin técnico")
+  const nombres = [...new Set([...tecnicos(), ...Object.keys(r.tecnicos)])];
+  const tecSel = admTec !== null && nombres.includes(admTec) ? admTec : null;
+  const chip = (t) => `<span class="tj-chip">${t}</span>`;
   return `<div class="card">
     <div class="form-head">
       <h2>Resumen de ${nombreMes(admMes)}</h2>
@@ -590,47 +621,56 @@ function resumenHTML() {
         <button class="btn small ghost" data-adm="mes-next" aria-label="Mes siguiente">›</button>
       </div>
     </div>
-    <p class="hint">Cuenta las notas de entrega <strong>cerradas</strong> con fecha de este mes (${r.notas} nota${r.notas === 1 ? '' : 's'}). Los retiros de las cuentas no afectan estas cifras.</p>
-    <div class="kpis">
-      <div class="kpi"><span>Total facturado</span><strong>${fmtUSD(r.total)}</strong><small>USD</small></div>
-      <div class="kpi"><span>Costo</span><strong>${fmtUSD(r.costo)}</strong><small>USD</small></div>
-      <div class="kpi destacado"><span>Ganancia total (PVP − costo)</span><strong>${fmtUSD(r.ganancia)}</strong><small>USD</small></div>
-      <div class="kpi"><span>Mano de obra facturada</span><strong>${fmtUSD(r.mo)}</strong><small>USD</small></div>
-      <div class="kpi"><span>Técnicos (40 % de la M/o)</span><strong>${fmtUSD(r.comision)}</strong><small>USD</small></div>
-      <div class="kpi"><span>Ganancia después de técnicos</span><strong>${fmtUSD(r.ganancia - r.comision)}</strong><small>USD</small></div>
+    <p class="hint">Notas de entrega <strong>cerradas</strong> con fecha de este mes. Los retiros de las cuentas no afectan estas cifras.</p>
+    <div class="tecs-botones">
+      <span class="tj-pie-t">Mano de obra por técnico (40 %):</span>
+      ${nombres.map((t) => { const x = r.tecnicos[t]; return `<button type="button" class="tec-btn ${t === tecSel ? 'activo' : ''}" data-adm="tec" data-tec="${esc(t)}">${iconoAdm('persona')}<span>${t ? esc(t) : 'Sin técnico'}</span><strong>$${fmtUSD(x?.comision || 0)}</strong></button>`; }).join('')}
+    </div>
+    ${tecSel !== null ? tecnicoDetalleHTML(tecSel, r.tecnicos[tecSel]) : ''}
+    <div class="tarjetas">
+      ${tarjetaHTML({ icono: 'factura', titulo: 'Total facturado', monto: r.total, pieTitulo: 'Notas cerradas:', pie: chip(`${r.notas} nota${r.notas === 1 ? '' : 's'}`) })}
+      ${tarjetaHTML({ icono: 'caja', titulo: 'Costo', monto: r.costo, pieTitulo: 'Del facturado:', pie: chip(`${pct(r.costo, r.total)} %`) })}
+      ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia total', monto: r.ganancia, clase: 'tj-ok', sub: 'PVP − costo', pieTitulo: 'Margen:', pie: chip(`${pct(r.ganancia, r.total)} %`) })}
+      ${tarjetaHTML({ icono: 'llave', titulo: 'Mano de obra', monto: r.mo, pieTitulo: 'Técnicos (40 %):', pie: chip('$' + fmtUSD(r.comision)) })}
+      ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia después de técnicos', monto: r2(r.ganancia - r.comision), pieTitulo: 'Cálculo:', pie: chip('$' + fmtUSD(r.ganancia) + ' − $' + fmtUSD(r.comision)) })}
     </div>
   </div>
   <div class="card">
-    <h2>Mano de obra por técnico</h2>
-    <p class="hint">Cada línea "M/o" de una nota se asigna al técnico de esa nota. El técnico gana el 40 % (40 $ por cada 100 $).</p>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Técnico</th><th class="num">Notas</th><th class="num">M/o facturada</th><th class="num">Le corresponde (40 %)</th></tr></thead>
-      <tbody>${tecs.map(([k, x]) => `<tr><td>${k ? esc(k) : '<span class="neg">Sin técnico asignado</span>'}</td><td class="num">${x.notas}</td><td class="num">${fmtUSD(x.mo)}</td><td class="num"><strong>${fmtUSD(x.comision)}</strong></td></tr>`).join('')}</tbody>
-      ${tecs.length ? `<tfoot><tr><th>Total</th><th></th><th class="num">${fmtUSD(r.mo)}</th><th class="num">${fmtUSD(r.comision)}</th></tr></tfoot>` : ''}
-    </table></div>
-    ${tecs.length ? '' : '<p class="vacio">No hay mano de obra facturada este mes.</p>'}
-  </div>
-  <div class="card">
-    <h2>Cobrado por método de pago</h2>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Método</th><th class="num">Cobrado en el mes</th></tr></thead>
-      <tbody>${METODOS_PAGO.map((m) => `<tr><td>${esc(m.n)}</td><td class="num">${fmtUSD(r.metodos[m.id] || 0)}</td></tr>`).join('')}</tbody>
-    </table></div>
+    <h2>Cuentas</h2>
+    <p class="hint">Toca una cuenta para ver sus movimientos o retirar saldo.</p>
+    ${tarjetasCuentasHTML(r)}
   </div>`;
+}
+
+// Detalle de un técnico: cada nota con su vehículo, la M/o y lo que le corresponde
+function tecnicoDetalleHTML(nombre, x) {
+  const lista = x?.lista || [];
+  return `<div class="tec-detalle">
+    <div class="tec-detalle-head">
+      <strong>${nombre ? esc(nombre) : 'Sin técnico asignado'} · ${nombreMes(admMes)}</strong>
+      <span>M/o facturada <strong>$${fmtUSD(x?.mo || 0)}</strong> · Le corresponde (40 %) <strong class="pos">$${fmtUSD(x?.comision || 0)}</strong></span>
+    </div>
+    ${lista.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Nota</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th class="num">M/o</th><th class="num">40 %</th></tr></thead>
+      <tbody>${lista.map((l) => `<tr><td><button type="button" class="link" data-adm="ver-nota" data-ntid="${l.id}">${numNota(l.numero)}</button></td><td>${fmtFecha(l.fecha)}</td><td>${esc(l.cliente || '—')}</td><td>${esc(l.vehiculo || '—')}</td><td class="num">${fmtUSD(l.mo)}</td><td class="num"><strong>${fmtUSD(l.comision)}</strong></td></tr>`).join('')}</tbody>
+    </table></div>` : '<p class="vacio">Sin mano de obra este mes.</p>'}
+  </div>`;
+}
+
+function tarjetasCuentasHTML(r = resumenMes(hoyISO().slice(0, 7))) {
+  return `<div class="tarjetas">${METODOS_PAGO.map((m) => tarjetaHTML({
+    icono: 'banco', titulo: m.n, monto: saldoCuenta(m.id), clase: 'tj-cuenta', attrs: `data-cuenta="${m.id}" role="button" tabindex="0"`,
+    sub: 'Total disponible',
+    pieTitulo: `Cobrado en ${nombreMes(admMes).split(' ')[0].toLowerCase()}:`,
+    pie: `<span class="tj-chip">$${fmtUSD(r.metodos[m.id] || 0)}</span><button type="button" class="tj-chip tj-accion" data-adm="retirar" data-cuenta="${m.id}">Retirar saldo</button>`,
+  })).join('')}</div>`;
 }
 
 function cuentasHTML() {
   return `<div class="card">
     <h2>Cuentas</h2>
-    <p class="hint">Cada método de pago es una cuenta. El saldo suma los pagos de las notas cerradas y resta los retiros. Toca una cuenta para ver sus movimientos.</p>
-    <div class="cuentas">${METODOS_PAGO.map((m) => {
-      const s = saldoCuenta(m.id);
-      return `<div class="cuenta" data-cuenta="${m.id}" role="button" tabindex="0">
-        <span class="cuenta-nombre">${esc(m.n)}</span>
-        <strong class="cuenta-saldo ${s < 0 ? 'neg' : ''}">${fmtUSD(s)} <small>USD</small></strong>
-        <button type="button" class="btn small ghost" data-adm="retirar" data-cuenta="${m.id}">Retirar saldo</button>
-      </div>`;
-    }).join('')}</div>
+    <p class="hint">Cada método de pago es una cuenta. El total disponible suma los pagos de las notas cerradas y resta los retiros. Toca una cuenta para ver sus movimientos.</p>
+    ${tarjetasCuentasHTML(resumenMes(admMes))}
   </div>`;
 }
 
@@ -649,7 +689,7 @@ function detalleCuentaHTML(cuenta) {
       <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Ingreso</th><th class="num">Retiro</th><th class="num">Saldo</th><th></th></tr></thead>
       <tbody>${movs.map((m) => `<tr>
         <td>${fmtFecha(m.fecha)}</td>
-        <td>${m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
+        <td>${m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${m.vehiculo ? `<br><small class="hint">🚙 ${esc(m.vehiculo)}</small>` : ''}${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
         <td class="num pos">${m.monto > 0 ? fmtUSD(m.monto) : ''}</td>
         <td class="num neg">${m.monto < 0 ? fmtUSD(-m.monto) : ''}</td>
         <td class="num"><strong>${fmtUSD(m.saldo)}</strong></td>
@@ -752,8 +792,9 @@ function initNotas() {
 
   ta.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-adm]');
-    if (!b) { const c = e.target.closest('[data-cuenta]'); if (c) { admCuenta = c.dataset.cuenta; pintarAdmin(); window.scrollTo(0, 0); } return; }
+    if (!b) { const c = e.target.closest('[data-cuenta]'); if (c) { admSub = 'cuentas'; admCuenta = c.dataset.cuenta; pintarAdmin(); window.scrollTo(0, 0); } return; }
     const a = b.dataset.adm;
+    if (a === 'tec') { admTec = admTec === b.dataset.tec ? null : b.dataset.tec; pintarAdmin(); return; }
     if (a === 'resumen' || a === 'cuentas') { admSub = a; admCuenta = null; pintarAdmin(); }
     if (a === 'mes-prev') { admMes = moverMes(admMes, -1); pintarAdmin(); }
     if (a === 'mes-next') { admMes = moverMes(admMes, 1); pintarAdmin(); }
