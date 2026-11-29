@@ -666,11 +666,6 @@ function resumenHTML() {
       ${tarjetaHTML({ icono: 'llave', titulo: 'Mano de obra', monto: r.mo, pieTitulo: 'Técnicos (40 %):', pie: chip('$' + fmtUSD(r.comision)) })}
       ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia total', monto: r.ganancia, clase: 'tj-ok', sub: 'Facturado − costo − 40 % técnicos', pieTitulo: 'Margen:', pie: chip(`${pct(r.ganancia, r.total)} %`) })}
     </div>
-  </div>
-  <div class="card">
-    <h2>Cuentas</h2>
-    <p class="hint">Toca una cuenta para ver sus movimientos o retirar saldo.</p>
-    ${tarjetasCuentasHTML(r)}
   </div>`;
 }
 
