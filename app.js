@@ -734,7 +734,7 @@ function resumenAceite(s) {
 function fotoAceiteHTML(s, clase = 'aceite-thumb') {
   const a = aceitePorId(s?.aceiteId || s?.id);
   const src = a && srcFoto(a);
-  return src ? `<img class="${clase}" src="${esc(src)}" alt="${esc(a.marca + ' ' + a.linea)}">` : '';
+  return src ? `<img class="${clase}" loading="lazy" decoding="async" src="${esc(src)}" alt="${esc(a.marca + ' ' + a.linea)}">` : '';
 }
 
 function camposAceiteHTML() {
@@ -808,7 +808,7 @@ function renderCatalogo() {
   const lista = [...db.aceites].sort((a, b) => (a.marca + a.linea + a.viscosidad).localeCompare(b.marca + b.linea + b.viscosidad));
   $('#catalogo-aceites').innerHTML = lista.map((a) => `
     <div class="producto" data-aid="${a.id}">
-      ${srcFoto(a) ? `<img src="${esc(srcFoto(a))}" alt="">` : '<div class="sin-foto"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><br>Agregar foto</div>'}
+      ${srcFoto(a) ? `<img src="${esc(srcFoto(a))}" alt="" loading="lazy" decoding="async">` : '<div class="sin-foto"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><br>Agregar foto</div>'}
       <strong>${esc(a.marca)} ${esc(a.linea)}</strong>
       <small>${esc(a.viscosidad)} · ${esc(a.tipo)}</small>
     </div>`).join('') || '<p class="vacio">El catálogo está vacío.</p>';

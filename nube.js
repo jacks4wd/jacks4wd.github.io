@@ -347,7 +347,7 @@ const Nube = (() => {
           <img src="img/logo.png" alt="Jacks" class="login-logo">
           <h2>Iniciar sesión</h2>
           <p id="login-msg" class="hint"></p>
-          <label>Usuario<input name="usuario" autocomplete="username" autocapitalize="none" required placeholder="admin o taller"></label>
+          <label>Usuario<input name="usuario" autocomplete="username" autocapitalize="none" required></label>
           <label>Contraseña<input name="clave" type="password" autocomplete="current-password" required></label>
           <button class="btn primary" type="submit">Entrar</button>
         </form>`;

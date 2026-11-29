@@ -954,3 +954,10 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
   .rv-prog div { transition: none; }
   .ini-tile, .ini-tile:hover { transition: none; transform: none; }
 }
+
+/* ---------- Pantallas táctiles: objetivos de al menos 44 px (auditoría 29-11-2026) ---------- */
+@media (pointer: coarse) {
+  .btn.tiny, .btn.small { min-height: 44px; min-width: 44px; justify-content: center; }
+  .btn.tiny { padding: 8px 12px; font-size: 14px; }
+}
+.login-caja input { min-height: 44px; }
