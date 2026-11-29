@@ -38,7 +38,9 @@ function totalesNota(n) {
   const total = r2(its.reduce((a, it) => a + lineaPVP(it), 0));
   const costo = r2(its.reduce((a, it) => a + lineaCosto(it), 0));
   const mo = r2(its.filter(esMO).reduce((a, it) => a + lineaPVP(it), 0));
-  return { total, costo, ganancia: r2(total - costo), mo, comision: r2(mo * COMISION_TECNICO) };
+  const comision = r2(mo * COMISION_TECNICO);
+  // La ganancia ya descuenta lo que se le paga al técnico (40 % de la mano de obra)
+  return { total, costo, ganancia: r2(total - costo - comision), mo, comision };
 }
 
 // Resumen de un mes ("AAAA-MM"): solo notas cerradas, por la fecha de la nota
@@ -280,85 +282,119 @@ function elegirOrigen(tipo) {
 }
 
 // ===================== EDITOR =====================
-function lineasHTML(n, editable) {
-  if (!editable) {
-    return itemsNota(n).map((it) => `<tr>
-      <td>${esc(it.unidad)}</td><td class="num">${fmtCant(it.cant)}</td><td>${esc(it.desc)}</td><td>${esc(it.sku)}</td>
-      <td class="num">${Number.isFinite(it.costo) ? fmtUSD(it.costo) : '—'}</td><td class="num">${fmtUSD(n0(it.pvp))}</td>
-      <td class="num">${fmtUSD(lineaPVP(it))}</td><td class="num">${fmtUSD(lineaPVP(it) - lineaCosto(it))}</td><td></td>
-    </tr>`).join('');
-  }
-  return n.items.map((it, i) => `<tr data-nl="${i}">
-    <td><select data-ni="unidad" aria-label="Tipo">${[...new Set([...UNIDADES, it.unidad || 'Und.'])].map((u) => `<option ${u === it.unidad ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></td>
-    <td class="num"><input data-ni="cant" inputmode="decimal" value="${fmtCant(it.cant)}" aria-label="Cantidad" class="nt-num"></td>
-    <td><input data-ni="desc" value="${esc(it.desc)}" placeholder="Descripción" aria-label="Descripción" class="nt-desc"></td>
-    <td><input data-ni="sku" value="${esc(it.sku)}" placeholder="—" aria-label="SKU" class="nt-sku"></td>
-    <td class="num"><input data-ni="costo" inputmode="decimal" value="${esc(fmtCampo(it.costo))}" placeholder="0.00" aria-label="Costo unitario" class="nt-num"></td>
-    <td class="num"><input data-ni="pvp" inputmode="decimal" value="${esc(fmtCampo(it.pvp))}" placeholder="0.00" aria-label="PVP unitario" class="nt-num"></td>
-    <td class="num" data-nt-tot>${fmtUSD(lineaPVP(it))}</td>
-    <td class="num" data-nt-gan>${fmtUSD(lineaPVP(it) - lineaCosto(it))}</td>
-    <td><button type="button" class="btn tiny ghost" data-nt="quitar" title="Quitar línea">✕</button></td>
-  </tr>`).join('');
+const opcionesUnidad = (u) => [...new Set([...UNIDADES, u || 'Und.'])].map((x) => `<option ${x === u ? 'selected' : ''}>${esc(x)}</option>`).join('');
+const decCampo = (x) => (Number.isFinite(x) ? r2(x).toFixed(2) : '');
+
+// Mismo formato de documento que presupuestos/reparaciones, con la columna de costo
+function filaNotaHTML(it, i) {
+  return `<tr data-nl="${i}">
+    <td class="col-cant">
+      <input data-ni="cant" inputmode="decimal" value="${Number.isFinite(it.cant) ? fmtCant(it.cant) : ''}" aria-label="Cantidad">
+      <select data-ni="unidad" aria-label="Tipo">${opcionesUnidad(it.unidad)}</select>
+    </td>
+    <td><textarea data-ni="desc" rows="1" placeholder="Descripción del ítem" aria-label="Descripción">${esc(it.desc)}</textarea></td>
+    <td class="col-sku"><input data-ni="sku" value="${esc(it.sku)}" placeholder="—" aria-label="SKU"></td>
+    <td class="num"><input data-ni="costo" class="num" inputmode="decimal" value="${decCampo(it.costo)}" placeholder="0.00" aria-label="Costo unitario"></td>
+    <td class="num"><input data-ni="pvp" class="num" inputmode="decimal" value="${decCampo(it.pvp)}" placeholder="0.00" aria-label="Precio unitario"></td>
+    <td class="num col-total">${fmtUSD(lineaPVP(it))}</td>
+    <td class="col-quitar"><button type="button" class="btn tiny ghost" data-nt="quitar" title="Quitar línea">✕</button></td>
+  </tr>`;
 }
 
-function totalesHTML(n) {
+function filaNotaFijaHTML(it) {
+  return `<tr><td>${fmtCant(it.cant)} ${esc(it.unidad)}</td><td>${esc(it.desc)}</td><td>${esc(it.sku)}</td>
+    <td class="num">${Number.isFinite(it.costo) ? fmtUSD(it.costo) : '—'}</td><td class="num">${fmtUSD(n0(it.pvp))}</td><td class="num">${fmtUSD(lineaPVP(it))}</td><td></td></tr>`;
+}
+
+function sumasNotaHTML(n) {
   const t = totalesNota(n);
-  return `<div><span>Total facturado (PVP):</span><strong>${fmtUSD(t.total)} USD</strong></div>
-    <div><span>Costo:</span><span>${fmtUSD(t.costo)}</span></div>
-    <div><span>Ganancia (PVP − costo):</span><strong class="${t.ganancia < 0 ? 'neg' : ''}">${fmtUSD(t.ganancia)}</strong></div>
-    <div><span>Mano de obra (M/o):</span><span>${fmtUSD(t.mo)}</span></div>
-    <div><span>Técnico ${esc(n.tecnico || '(sin asignar)')} · 40 % M/o:</span><span>${fmtUSD(t.comision)}</span></div>`;
+  return `<div><span>COSTO USD:</span><span>${fmtUSD(t.costo)}</span></div>
+    <div><span>TÉCNICO (40% M/o):</span><span>${fmtUSD(t.comision)}</span></div>
+    <div><span>GANANCIA USD:</span><span class="${t.ganancia < 0 ? 'neg' : 'pos'}">${fmtUSD(t.ganancia)}</span></div>
+    <div class="total"><span>TOTAL USD:</span><span>${fmtUSD(t.total)}</span></div>`;
 }
 
 function pintarEditorNota() {
   const cont = $('#tab-notas'); const n = notaEdit; if (!cont || !n) return;
   const cerrada = n.estado === 'cerrada';
+  const existe = (db.notas || []).some((x) => x.id === n.id);
   const otro = n.tecnico && !tecnicos().includes(n.tecnico);
-  cont.innerHTML = `<div class="card nota-editor">
-    <div class="form-head">
-      <h2>Nota de entrega ${numNota(n.numero)} <span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span></h2>
-      <button type="button" class="btn small ghost" data-nt="volver">← Volver al listado</button>
-    </div>
-    ${n.origen ? `<p class="hint">Origen: ${origenTexto(n)}</p>` : ''}
-    <div class="grid">
-      <label>N° de nota<input id="nt-numero" inputmode="numeric" value="${n.numero}" ${cerrada ? 'readonly' : ''}></label>
-      <label>Fecha<input id="nt-fecha" type="date" value="${n.fecha}" ${cerrada ? 'readonly' : ''}></label>
-      ${cerrada ? `<label>Técnico<input value="${esc(n.tecnico || '—')}" readonly></label>` : `<label>Técnico (recibe el 40 % de la M/o)<select id="nt-tecnico">${opcionesTecnico(n.tecnico)}</select>
-        <input id="nt-tecnico-otro" value="${otro ? esc(n.tecnico) : ''}" placeholder="Nombre del técnico" ${otro ? '' : 'hidden'}></label>`}
-    </div>
-    <h3 class="subtitulo">Cliente</h3>
-    ${cerrada ? '' : `<input type="search" id="nt-buscar-veh" placeholder="Buscar cliente registrado por nombre, teléfono o placa…" autocomplete="off">
-    <div id="nt-res-veh" class="resultados"></div>`}
-    <div class="grid" style="margin-top:8px">
-      <label>Cliente<input id="nt-cliente" value="${esc(n.cliente)}" ${cerrada ? 'readonly' : ''}></label>
-      <label>Teléfono<input id="nt-telefono" value="${esc(n.telefono)}" ${cerrada ? 'readonly' : ''}></label>
-      <label>Vehículo<input id="nt-vehiculo" value="${esc(n.vehiculo)}" ${cerrada ? 'readonly' : ''}></label>
-    </div>
-    <h3 class="subtitulo">Ítems</h3>
-    <div class="table-wrap">
-      <table class="nota-items">
-        <thead><tr><th>Tipo</th><th class="num">Cant.</th><th>Descripción</th><th>SKU</th><th class="num">Costo unit.</th><th class="num">PVP unit.</th><th class="num">Total PVP</th><th class="num">Ganancia</th><th></th></tr></thead>
-        <tbody id="nt-lineas">${lineasHTML(n, !cerrada)}</tbody>
-      </table>
-    </div>
-    ${cerrada ? '' : '<button type="button" class="btn small ghost" data-nt="linea">+ Agregar línea</button> <span class="hint">Tipo "M/o" = mano de obra (se asigna al técnico de la nota).</span>'}
-    <div class="nota-totales" id="nt-totales">${totalesHTML(n)}</div>
-    ${cerrada ? `<div class="nota-pagos-cerrada"><strong>Pagado el ${fmtFecha(n.fechaCierre)}${n.cerradoPor ? ' · ' + esc(n.cerradoPor) : ''}:</strong>
-      <ul>${n.pagos.map((p) => `<li>${esc(nombreMetodo(p.metodo))}: <strong>${fmtUSD(p.monto)}</strong>${p.ref ? ' · Ref. ' + esc(p.ref) : ''}</li>`).join('')}</ul></div>` : ''}
-    <label class="full">Notas internas<textarea id="nt-notas" rows="2" ${cerrada ? 'readonly' : ''}>${esc(n.notas)}</textarea></label>
-    <div class="actions">
+  const campo = (id, valor, extra = '') => (cerrada ? `<span>${esc(valor || '—')}</span>` : `<input id="${id}" value="${esc(valor)}" ${extra}>`);
+  cont.innerHTML = `
+    <div class="card pres-toolbar">
+      <button class="btn ghost" data-nt="volver">← Notas de entrega</button>
+      <span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span>
+      <span class="spacer"></span>
       ${cerrada
-        ? '<button type="button" class="btn ghost" data-nt="reabrir">Reabrir para corregir</button><button type="button" class="btn ghost" data-nt="pdf">PDF</button>'
-        : `${(db.notas || []).some((x) => x.id === n.id) ? '<button type="button" class="btn danger" data-nt="eliminar">Eliminar</button>' : ''}
-           <button type="button" class="btn ghost" data-nt="pdf">PDF</button>
-           <button type="button" class="btn ghost" data-nt="guardar">Guardar</button>
-           <button type="button" class="btn primary" data-nt="cerrar">Cerrar nota y cobrar</button>`}
+        ? '<button class="btn ghost" data-nt="reabrir">Reabrir para corregir</button><button class="btn ghost" data-nt="pdf">⬇ PDF</button>'
+        : `${existe ? '<button class="btn danger" data-nt="eliminar">Eliminar</button>' : ''}
+           <button class="btn ghost" data-nt="pdf">⬇ PDF</button>
+           <button class="btn ghost" data-nt="guardar">Guardar</button>
+           <button class="btn primary" data-nt="cerrar">Cerrar nota y cobrar</button>`}
     </div>
-  </div>`;
+
+    ${cerrada ? '' : `<div class="card pres-buscar">
+      ${n.origen ? `<p class="hint" style="margin:0 0 8px">Creada desde: <strong>${origenTexto(n)}</strong></p>` : ''}
+      <input id="nt-buscar-veh" type="search" placeholder="Opcional: buscar cliente registrado por nombre, teléfono o placa para llenar sus datos…" autocomplete="off">
+      <div id="nt-res-veh" class="picker-list"></div>
+    </div>`}
+
+    <div id="nota-editor">
+    <form id="form-nota" class="doc doc-editor" autocomplete="off" onsubmit="return false">
+      <div class="doc-head">
+        <img class="doc-logo" src="img/logo.png" alt="Jacks">
+        <div class="doc-empresa">
+          <div class="doc-nombre">${EMPRESA.nombre}</div>
+          <div>${EMPRESA.direccion}</div><div>Telf: ${EMPRESA.telefono}</div><div>R.I.F: ${EMPRESA.rif}</div>
+        </div>
+      </div>
+      <div class="doc-numero">NOTA DE ENTREGA ${numNota(n.numero)}</div>
+
+      <div class="doc-box">
+        <div class="doc-fila2">
+          <label>CLIENTE: ${campo('nt-cliente', n.cliente, 'placeholder="Nombre"')}</label>
+          <label class="r">FECHA: ${cerrada ? `<span>${fmtFecha(n.fecha)}</span>` : `<input id="nt-fecha" type="date" value="${n.fecha}">`}</label>
+        </div>
+        <div class="doc-fila2">
+          <label>TELÉFONO: ${campo('nt-telefono', n.telefono, 'placeholder="0414-1234567" inputmode="tel"')}</label>
+          <label class="r">VEHÍCULO: ${campo('nt-vehiculo', n.vehiculo, 'placeholder="Marca, modelo, placa"')}</label>
+        </div>
+        <div class="doc-fila2 doc-fila-opc">
+          <label>TÉCNICO: ${cerrada ? `<span>${esc(n.tecnico || '—')}</span>` : `<select id="nt-tecnico">${opcionesTecnico(n.tecnico)}</select>
+            <input id="nt-tecnico-otro" value="${otro ? esc(n.tecnico) : ''}" placeholder="Nombre" ${otro ? '' : 'hidden'}>`}</label>
+          <label class="r">N° NOTA: ${cerrada ? `<span>${n.numero}</span>` : `<input id="nt-numero" inputmode="numeric" value="${n.numero}" style="max-width:90px">`}</label>
+        </div>
+      </div>
+
+      <table class="doc-items nota-doc-items">
+        <thead><tr><th>CANTIDAD</th><th>DESCRIPCIÓN</th><th>SKU</th><th class="num">COSTO USD</th><th class="num">PRECIO USD</th><th class="num">TOTAL USD</th><th></th></tr></thead>
+        <tbody id="nt-lineas">${cerrada ? itemsNota(n).map(filaNotaFijaHTML).join('') : n.items.map(filaNotaHTML).join('')}</tbody>
+      </table>
+      ${cerrada ? '' : `<div class="doc-add">
+        <button type="button" class="btn small ghost" data-nt="linea">+ Agregar línea</button>
+        <small class="hint">Tipo <strong>M/o</strong> = mano de obra: el técnico de la nota recibe el 40 %. Pulsa <strong>Enter</strong> para agregar otra línea.</small>
+      </div>`}
+
+      <div class="doc-totales">
+        <div>TOTAL DE ITEMS: <span id="nt-nitems">${itemsNota(n).length}</span></div>
+        <div class="doc-sumas" id="nt-sumas">${sumasNotaHTML(n)}</div>
+      </div>
+
+      ${cerrada ? `<div class="doc-obs">
+        <div class="lbl">Forma de pago · cerrada el ${fmtFecha(n.fechaCierre)}${n.cerradoPor ? ' por ' + esc(n.cerradoPor) : ''}</div>
+        <div class="obs-texto">${n.pagos.map((p) => `${esc(nombreMetodo(p.metodo))}: <strong>${fmtUSD(p.monto)} USD</strong>${p.ref ? ' · Ref. ' + esc(p.ref) : ''}`).join('<br>')}</div>
+      </div>` : ''}
+      <div class="doc-obs">
+        <div class="lbl">Notas internas (no salen en el PDF)</div>
+        ${cerrada ? `<div class="obs-texto">${esc(n.notas || '—').replace(/\n/g, '<br>')}</div>` : `<textarea id="nt-notas" rows="3" placeholder="Opcional">${esc(n.notas)}</textarea>`}
+      </div>
+    </form>
+    </div>`;
+  $$('#nt-lineas textarea[data-ni="desc"]').forEach(autoAltura);
 }
 
 function leerEditorNota() {
-  const n = notaEdit; if (!n || n.estado === 'cerrada') return;
+  const n = notaEdit; if (!n || n.estado === 'cerrada' || !$('#form-nota')) return;
   const num = parseInt(soloDigitos($('#nt-numero').value), 10);
   if (num > 0) n.numero = num;
   n.fecha = $('#nt-fecha').value || n.fecha;
@@ -377,12 +413,9 @@ function leerEditorNota() {
 
 function actualizarTotalesNota() {
   leerEditorNota();
-  $$('#nt-lineas tr[data-nl]').forEach((tr, i) => {
-    const it = notaEdit.items[i];
-    tr.querySelector('[data-nt-tot]').textContent = fmtUSD(lineaPVP(it));
-    tr.querySelector('[data-nt-gan]').textContent = fmtUSD(lineaPVP(it) - lineaCosto(it));
-  });
-  $('#nt-totales').innerHTML = totalesHTML(notaEdit);
+  $$('#nt-lineas tr[data-nl]').forEach((tr, i) => { tr.querySelector('.col-total').textContent = fmtUSD(lineaPVP(notaEdit.items[i])); });
+  $('#nt-nitems').textContent = itemsNota(notaEdit).length;
+  $('#nt-sumas').innerHTML = sumasNotaHTML(notaEdit);
 }
 
 function validarNota(n) {
@@ -623,16 +656,15 @@ function resumenHTML() {
     </div>
     <p class="hint">Notas de entrega <strong>cerradas</strong> con fecha de este mes. Los retiros de las cuentas no afectan estas cifras.</p>
     <div class="tecs-botones">
-      <span class="tj-pie-t">Mano de obra por técnico (40 %):</span>
+      <span class="tj-pie-t">Pago semanal a técnicos (40 % M/o) · toca para ver sus semanas:</span>
       ${nombres.map((t) => { const x = r.tecnicos[t]; return `<button type="button" class="tec-btn ${t === tecSel ? 'activo' : ''}" data-adm="tec" data-tec="${esc(t)}">${iconoAdm('persona')}<span>${t ? esc(t) : 'Sin técnico'}</span><strong>$${fmtUSD(x?.comision || 0)}</strong></button>`; }).join('')}
     </div>
-    ${tecSel !== null ? tecnicoDetalleHTML(tecSel, r.tecnicos[tecSel]) : ''}
+    ${tecSel !== null ? tecnicoDetalleHTML(tecSel) : ''}
     <div class="tarjetas">
       ${tarjetaHTML({ icono: 'factura', titulo: 'Total facturado', monto: r.total, pieTitulo: 'Notas cerradas:', pie: chip(`${r.notas} nota${r.notas === 1 ? '' : 's'}`) })}
       ${tarjetaHTML({ icono: 'caja', titulo: 'Costo', monto: r.costo, pieTitulo: 'Del facturado:', pie: chip(`${pct(r.costo, r.total)} %`) })}
-      ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia total', monto: r.ganancia, clase: 'tj-ok', sub: 'PVP − costo', pieTitulo: 'Margen:', pie: chip(`${pct(r.ganancia, r.total)} %`) })}
       ${tarjetaHTML({ icono: 'llave', titulo: 'Mano de obra', monto: r.mo, pieTitulo: 'Técnicos (40 %):', pie: chip('$' + fmtUSD(r.comision)) })}
-      ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia después de técnicos', monto: r2(r.ganancia - r.comision), pieTitulo: 'Cálculo:', pie: chip('$' + fmtUSD(r.ganancia) + ' − $' + fmtUSD(r.comision)) })}
+      ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia total', monto: r.ganancia, clase: 'tj-ok', sub: 'Facturado − costo − 40 % técnicos', pieTitulo: 'Margen:', pie: chip(`${pct(r.ganancia, r.total)} %`) })}
     </div>
   </div>
   <div class="card">
@@ -642,18 +674,57 @@ function resumenHTML() {
   </div>`;
 }
 
-// Detalle de un técnico: cada nota con su vehículo, la M/o y lo que le corresponde
-function tecnicoDetalleHTML(nombre, x) {
-  const lista = x?.lista || [];
+// ---------- Pago semanal a los técnicos (semanas de lunes a viernes) ----------
+const lunesDe = (iso) => { const d = parseISO(iso); return sumarDias(iso, -((d.getDay() + 6) % 7)); };
+const fechaCorta = (iso) => fmtFecha(iso).slice(0, 5);
+
+// Semanas que tocan el mes elegido, con las notas cerradas del técnico que tienen M/o.
+// Una nota de sábado o domingo se paga con la semana de ese lunes.
+function semanasTecnico(nombre, mes) {
+  const ini = mes + '-01'; const fin = sumarDias(moverMes(mes, 1) + '-01', -1);
+  const semanas = new Map();
+  (db.notas || []).filter((n) => n.estado === 'cerrada' && (n.tecnico || '') === nombre).forEach((n) => {
+    const t = totalesNota(n); if (!t.mo) return;
+    const lunes = lunesDe(n.fecha); const viernes = sumarDias(lunes, 4);
+    if (viernes < ini || lunes > fin) return;
+    const s = semanas.get(lunes) || { lunes, viernes, mo: 0, comision: 0, notas: [] };
+    s.mo = r2(s.mo + t.mo); s.comision = r2(s.comision + t.comision);
+    s.notas.push({ id: n.id, numero: n.numero, fecha: n.fecha, cliente: n.cliente, vehiculo: n.vehiculo, mo: t.mo, comision: t.comision });
+    semanas.set(lunes, s);
+  });
+  return [...semanas.values()].sort((a, b) => a.lunes.localeCompare(b.lunes)).map((s) => {
+    s.notas.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero - b.numero);
+    s.hasta = s.notas.at(-1).fecha > s.viernes ? s.notas.at(-1).fecha : s.viernes;
+    return s;
+  });
+}
+
+let admSemana = null; // semana abierta (fecha del lunes)
+
+function tecnicoDetalleHTML(nombre) {
+  const semanas = semanasTecnico(nombre, admMes);
+  const total = r2(semanas.reduce((a, s) => a + s.comision, 0));
   return `<div class="tec-detalle">
     <div class="tec-detalle-head">
-      <strong>${nombre ? esc(nombre) : 'Sin técnico asignado'} · ${nombreMes(admMes)}</strong>
-      <span>M/o facturada <strong>$${fmtUSD(x?.mo || 0)}</strong> · Le corresponde (40 %) <strong class="pos">$${fmtUSD(x?.comision || 0)}</strong></span>
+      <strong>${nombre ? esc(nombre) : 'Sin técnico asignado'} · pagos semanales</strong>
+      <span>Semanas de ${nombreMes(admMes)}: <strong class="pos">$${fmtUSD(total)}</strong></span>
     </div>
-    ${lista.length ? `<div class="table-wrap"><table>
-      <thead><tr><th>Nota</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th class="num">M/o</th><th class="num">40 %</th></tr></thead>
-      <tbody>${lista.map((l) => `<tr><td><button type="button" class="link" data-adm="ver-nota" data-ntid="${l.id}">${numNota(l.numero)}</button></td><td>${fmtFecha(l.fecha)}</td><td>${esc(l.cliente || '—')}</td><td>${esc(l.vehiculo || '—')}</td><td class="num">${fmtUSD(l.mo)}</td><td class="num"><strong>${fmtUSD(l.comision)}</strong></td></tr>`).join('')}</tbody>
-    </table></div>` : '<p class="vacio">Sin mano de obra este mes.</p>'}
+    ${semanas.length ? `<div class="semanas">${semanas.map((s) => {
+      const abierta = admSemana === s.lunes;
+      return `<div class="semana ${abierta ? 'abierta' : ''}">
+        <button type="button" class="semana-btn" data-adm="semana" data-lunes="${s.lunes}" aria-expanded="${abierta}">
+          <span class="semana-rango">Lunes ${fechaCorta(s.lunes)} al ${s.hasta > s.viernes ? (parseISO(s.hasta).getDay() === 6 ? 'sábado' : 'domingo') : 'viernes'} ${fechaCorta(s.hasta)}</span>
+          <span class="semana-info">${s.notas.length} nota${s.notas.length === 1 ? '' : 's'} · M/o $${fmtUSD(s.mo)}</span>
+          <strong class="semana-pago">A pagar $${fmtUSD(s.comision)}</strong>
+          <span class="semana-flecha" aria-hidden="true">${abierta ? '▴' : '▾'}</span>
+        </button>
+        ${abierta ? `<div class="table-wrap"><table>
+          <thead><tr><th>Nota</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th class="num">M/o</th><th class="num">40 %</th></tr></thead>
+          <tbody>${s.notas.map((l) => `<tr><td><button type="button" class="link" data-adm="ver-nota" data-ntid="${l.id}">${numNota(l.numero)}</button></td><td>${fmtFecha(l.fecha)}</td><td>${esc(l.cliente || '—')}</td><td>${esc(l.vehiculo || '—')}</td><td class="num">${fmtUSD(l.mo)}</td><td class="num"><strong>${fmtUSD(l.comision)}</strong></td></tr>`).join('')}</tbody>
+          <tfoot><tr><th colspan="4">Total de la semana</th><th class="num">${fmtUSD(s.mo)}</th><th class="num">${fmtUSD(s.comision)}</th></tr></tfoot>
+        </table></div>` : ''}
+      </div>`;
+    }).join('')}</div>` : '<p class="vacio">Sin mano de obra en las semanas de este mes.</p>'}
   </div>`;
 }
 
@@ -772,7 +843,17 @@ function initNotas() {
     }
     if (!notaEdit) return;
     notaDirty = true;
+    if (e.target.dataset.ni === 'desc') autoAltura(e.target);
     if (e.target.closest('#nt-lineas')) actualizarTotalesNota();
+  });
+  // Enter en cualquier línea agrega otra (igual que en presupuestos)
+  tn.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || !e.target.closest('#nt-lineas tr[data-nl]')) return;
+    e.preventDefault();
+    leerEditorNota(); notaEdit.items.push(lineaVacia()); notaDirty = true;
+    $('#nt-lineas').insertAdjacentHTML('beforeend', filaNotaHTML(notaEdit.items.at(-1), notaEdit.items.length - 1));
+    $('#nt-lineas tr:last-child [data-ni="desc"]').focus();
+    actualizarTotalesNota();
   });
   tn.addEventListener('change', (e) => {
     if (e.target.id === 'nt-filtro') { notaFiltro.estado = e.target.value; pintarNotas(); return; }
@@ -794,7 +875,8 @@ function initNotas() {
     const b = e.target.closest('[data-adm]');
     if (!b) { const c = e.target.closest('[data-cuenta]'); if (c) { admSub = 'cuentas'; admCuenta = c.dataset.cuenta; pintarAdmin(); window.scrollTo(0, 0); } return; }
     const a = b.dataset.adm;
-    if (a === 'tec') { admTec = admTec === b.dataset.tec ? null : b.dataset.tec; pintarAdmin(); return; }
+    if (a === 'tec') { admTec = admTec === b.dataset.tec ? null : b.dataset.tec; admSemana = null; pintarAdmin(); return; }
+    if (a === 'semana') { admSemana = admSemana === b.dataset.lunes ? null : b.dataset.lunes; pintarAdmin(); return; }
     if (a === 'resumen' || a === 'cuentas') { admSub = a; admCuenta = null; pintarAdmin(); }
     if (a === 'mes-prev') { admMes = moverMes(admMes, -1); pintarAdmin(); }
     if (a === 'mes-next') { admMes = moverMes(admMes, 1); pintarAdmin(); }

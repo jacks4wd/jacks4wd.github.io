@@ -898,3 +898,28 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
 .tec-detalle { margin-top: 12px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 .tec-detalle-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .tec-detalle .table-wrap { padding: 0 8px 8px; }
+
+/* Nota de entrega en formato documento (como presupuesto, con columna de costo) */
+#nota-editor { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.doc-editor .nota-doc-items th:nth-child(1) { width: 160px; }
+.doc-editor .nota-doc-items th:nth-child(3) { width: 95px; }
+.doc-editor .nota-doc-items th:nth-child(4) { width: 100px; }
+.doc-editor .nota-doc-items th:nth-child(5) { width: 100px; }
+.doc-editor .nota-doc-items th:nth-child(6) { width: 95px; }
+.doc-editor .nota-doc-items th:nth-child(7) { width: 40px; }
+.doc-editor .doc-fila2 label select { flex: 1; min-width: 0; max-width: 220px; }
+.doc-editor .doc-sumas .pos { color: var(--ok); font-weight: 600; }
+
+/* Pagos semanales por técnico */
+.semanas { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.semana { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+.semana.abierta { border-color: #fdba74; }
+.semana-btn { font: inherit; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; background: none; border: 0; padding: 10px 14px; cursor: pointer; text-align: left; color: var(--text); }
+.semana-btn:hover { background: #fff7ed; }
+.semana-rango { font-weight: 600; }
+.semana-info { color: var(--muted); font-size: 13px; }
+.semana-pago { margin-left: auto; color: var(--primary-dark); font-variant-numeric: tabular-nums; }
+.semana-flecha { color: var(--muted); }
+.semana .table-wrap { border-top: 1px solid var(--line); padding: 0 8px 8px; }
+.doc-editor textarea[data-ni="desc"] { resize: none; overflow: hidden; line-height: 1.35; font-family: inherit; display: block; width: 100%; }
+.doc-editor .nota-doc-items input.num { text-align: right; }

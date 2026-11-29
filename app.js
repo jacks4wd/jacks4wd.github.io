@@ -2256,7 +2256,7 @@ async function accionSticker(accion, v, boton) {
 // por debajo de 60 % se quedan en 60 % y se desplazan de lado.
 const ANCHO_DOC = 900;
 function ajustarEscalaDocs() {
-  ['#pres-editor', '#rep-editor'].forEach((sel) => {
+  ['#pres-editor', '#rep-editor', '#nota-editor'].forEach((sel) => {
     const cont = $(sel); const doc = cont && cont.querySelector('.doc-editor');
     if (!doc || !cont.clientWidth) return;
     const z = Math.max(0.6, Math.min(1, cont.clientWidth / ANCHO_DOC));
@@ -2265,7 +2265,7 @@ function ajustarEscalaDocs() {
 }
 (() => {
   const obs = new MutationObserver(() => requestAnimationFrame(ajustarEscalaDocs));
-  ['#pres-editor', '#rep-editor'].forEach((sel) => { const el = $(sel); if (el) obs.observe(el, { childList: true, attributes: true, attributeFilter: ['hidden'] }); });
-  if (window.ResizeObserver) { const ro = new ResizeObserver(() => ajustarEscalaDocs()); ['#pres-editor', '#rep-editor'].forEach((sel) => { const el = $(sel); if (el) ro.observe(el); }); }
+  ['#pres-editor', '#rep-editor', '#tab-notas'].forEach((sel) => { const el = $(sel); if (el) obs.observe(el, { childList: true, attributes: true, attributeFilter: ['hidden'] }); });
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => ajustarEscalaDocs()); ['#pres-editor', '#rep-editor', '#tab-notas'].forEach((sel) => { const el = $(sel); if (el) ro.observe(el); }); }
   window.addEventListener('resize', ajustarEscalaDocs);
 })();
