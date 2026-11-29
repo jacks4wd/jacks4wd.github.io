@@ -661,7 +661,7 @@ button.rep-estado { cursor: pointer; }
   /* Todas las secciones a la vista: cuadrícula de 3 columnas en lugar de una tira que esconde pestañas */
   .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px 8px; overflow: visible; }
   .tab { padding: 8px 6px; min-height: 44px; border-bottom: 0; border-radius: 8px; white-space: normal; text-align: center; font-size: 14px; line-height: 1.2; }
-  .tab.active { background: var(--primary-tint); }
+  .tab.active { background: var(--primary-tint); box-shadow: none; }
   main { padding: 10px; }
   .card { padding: 14px; }
 
