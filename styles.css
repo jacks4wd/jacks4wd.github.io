@@ -870,3 +870,31 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
   .pago-fila { grid-template-columns: 1fr 1fr; }
   .pago-fila [data-pg="ref"] { grid-column: 1 / -1; }
 }
+
+/* Tarjetas del resumen y de cuentas (estilo de tarjeta con pie gris) */
+.tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 14px; }
+.tj { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 2px 6px rgba(0,0,0,.06); display: flex; flex-direction: column; overflow: hidden; }
+.tj-cuerpo { padding: 16px 18px 14px; flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.tj-titulo { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; color: var(--text); }
+.tj-icono { width: 28px; height: 28px; flex: none; border-radius: 999px; background: var(--primary); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.tj-ok .tj-icono { background: var(--ok); }
+.tj-monto { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text); letter-spacing: -.01em; }
+.tj-monto.neg { color: var(--bad); }
+.tj-sub { font-size: 13px; color: var(--muted); }
+.tj-pie { background: var(--bg); border-top: 1px solid var(--line); padding: 10px 18px 14px; display: flex; flex-direction: column; gap: 8px; }
+.tj-pie-t { font-size: 13px; color: var(--muted); }
+.tj-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tj-chip { font: inherit; font-size: 13px; font-weight: 600; background: #ffedd5; color: var(--primary-dark); border: 0; border-radius: 999px; padding: 5px 12px; }
+.tj-accion { cursor: pointer; background: #fff; border: 1px solid #fdba74; }
+.tj-accion:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+.tj-cuenta { cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.tj-cuenta:hover, .tj-cuenta:focus { border-color: #fdba74; box-shadow: 0 4px 12px rgba(194,65,12,.12); outline: none; }
+.tecs-botones { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.tec-btn { font: inherit; display: inline-flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px 4px 4px; cursor: pointer; font-weight: 600; color: var(--text); }
+.tec-btn .tj-icono { width: 26px; height: 26px; }
+.tec-btn strong { color: var(--primary-dark); font-variant-numeric: tabular-nums; }
+.tec-btn:hover { border-color: #fdba74; background: #fff7ed; }
+.tec-btn.activo { border-color: var(--primary); background: #fff7ed; box-shadow: 0 0 0 1px var(--primary); }
+.tec-detalle { margin-top: 12px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.tec-detalle-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.tec-detalle .table-wrap { padding: 0 8px 8px; }
