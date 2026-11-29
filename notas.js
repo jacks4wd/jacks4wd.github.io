@@ -186,7 +186,7 @@ function pintarNotas() {
             <td class="num">${fmtUSD(t.ganancia)}</td>
             <td><small>${n.estado === 'cerrada' ? n.pagos.map((p) => esc(nombreMetodo(p.metodo))).join(' + ') : '—'}</small></td>
             <td><span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span></td>
-            <td class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '👁' : '✏️'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button></td>
+            <td class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '👁' : '✏️'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button><button class="btn tiny ghost" data-ntl="eliminar" title="Eliminar nota">🗑</button></td>
           </tr>`;
         }).join('')}</tbody>
       </table>
@@ -330,7 +330,7 @@ function pintarEditorNota() {
       <span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span>
       <span class="spacer"></span>
       ${cerrada
-        ? '<button class="btn ghost" data-nt="reabrir">Reabrir para corregir</button><button class="btn ghost" data-nt="pdf">⬇ PDF</button>'
+        ? '<button class="btn danger" data-nt="eliminar">Eliminar</button><button class="btn ghost" data-nt="reabrir">Reabrir para corregir</button><button class="btn ghost" data-nt="pdf">⬇ PDF</button>'
         : `${existe ? '<button class="btn danger" data-nt="eliminar">Eliminar</button>' : ''}
            <button class="btn ghost" data-nt="pdf">⬇ PDF</button>
            <button class="btn ghost" data-nt="guardar">Guardar</button>
@@ -572,11 +572,19 @@ async function reabrirNota() {
   toast('Nota reabierta');
 }
 
-async function eliminarNota() {
-  const n = notaEdit;
-  if (!await confirmar(`¿Eliminar la nota de entrega ${numNota(n.numero)}? No se puede deshacer.`)) return;
+// Elimina una nota (abierta o cerrada). Si estaba cerrada, sus pagos salen de las cuentas
+// y deja de contar en el resumen y en el pago de los técnicos.
+async function eliminarNota(nota = notaEdit) {
+  const n = nota; if (!n) return;
+  const aviso = n.estado === 'cerrada'
+    ? `¿Eliminar la nota de entrega ${numNota(n.numero)}?\n\nEstá cerrada: sus pagos (${fmtUSD(totalesNota(n).total)} USD) se quitarán de las cuentas y dejará de contar en el resumen y en el pago de los técnicos.\nNo se puede deshacer.`
+    : `¿Eliminar la nota de entrega ${numNota(n.numero)}? No se puede deshacer.`;
+  if (!await confirmar(aviso)) return;
   db.notas = db.notas.filter((x) => x.id !== n.id);
-  notaEdit = null; notaDirty = false;
+  // Si se anotó su número en una reparación que sigue abierta, se libera
+  const r = n.origen?.reparacionId && (db.reparaciones || []).find((x) => x.id === n.origen.reparacionId);
+  if (r && !esCerrada(r) && r.notaEntrega === String(n.numero)) { r.notaEntrega = ''; r.actualizado = new Date().toISOString(); }
+  if (notaEdit?.id === n.id) { notaEdit = null; notaDirty = false; }
   await guardar();
   toast('Nota eliminada');
 }
@@ -829,6 +837,7 @@ function initNotas() {
       const tr = e.target.closest('[data-ntid]'); if (!tr || notaEdit) return;
       const n = db.notas.find((x) => x.id === tr.dataset.ntid); if (!n) return;
       if (e.target.closest('[data-ntl="pdf"]')) return pdfNota(n);
+      if (e.target.closest('[data-ntl="eliminar"]')) return eliminarNota(n);
       notaEdit = clonarNota(n);
       notaDirty = false; pintarEditorNota(); window.scrollTo(0, 0);
       return;
