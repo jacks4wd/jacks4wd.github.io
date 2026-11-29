@@ -172,7 +172,7 @@ function pintarNotas() {
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th>Técnico</th><th>Origen</th><th class="num">Total USD</th><th class="num">Ganancia</th><th>Pago</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th>Técnico</th><th>Origen</th><th class="num">Total USD</th><th class="num">Ganancia</th><th>Pago</th><th>Estado</th><th class="nota-acc">Acciones</th></tr></thead>
         <tbody>${lista.map((n) => {
           const t = totalesNota(n);
           return `<tr data-ntid="${n.id}">
@@ -186,7 +186,7 @@ function pintarNotas() {
             <td class="num">${fmtUSD(t.ganancia)}</td>
             <td><small>${n.estado === 'cerrada' ? n.pagos.map((p) => esc(nombreMetodo(p.metodo))).join(' + ') : '—'}</small></td>
             <td><span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span></td>
-            <td class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '👁' : '✏️'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button><button class="btn tiny ghost" data-ntl="eliminar" title="Eliminar nota">🗑</button></td>
+            <td class="nota-acc"><div class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '👁' : '✏️'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button><button class="btn tiny danger" data-ntl="eliminar" title="Eliminar nota">🗑 Eliminar</button></div></td>
           </tr>`;
         }).join('')}</tbody>
       </table>

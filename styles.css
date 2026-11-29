@@ -925,3 +925,5 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
 .doc-editor .nota-doc-items input.num { text-align: right; }
 
 .doc-editor input.costo-auto { background: #f3f4f6; color: var(--muted); cursor: not-allowed; }
+/* Listado de notas: las acciones (abrir, PDF, eliminar) siempre visibles a la derecha */
+#tab-notas td.nota-acc, #tab-notas th.nota-acc { position: sticky; right: 0; background: var(--card); box-shadow: -6px 0 6px -6px rgba(0,0,0,.15); }
