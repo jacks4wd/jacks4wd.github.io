@@ -566,7 +566,7 @@ function elegirLogo(nombre, actual) {
       <div class="aceite-editor">
         <div class="foto-box" id="logo-box">
           <div id="logo-preview"></div>
-          <button type="button" class="btn small primary" id="logo-buscar" style="justify-content:center">🔍 Buscar en Google</button>
+          <button type="button" class="btn small primary" id="logo-buscar" style="justify-content:center"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg> Buscar en Google</button>
           <label class="btn small ghost" style="justify-content:center">Elegir archivo<input id="logo-input" type="file" accept="image/*" hidden></label>
           <button type="button" class="btn tiny ghost" id="logo-quitar">Quitar logo</button>
         </div>

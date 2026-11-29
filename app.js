@@ -525,7 +525,7 @@ async function guardar(render = true) {
     } catch (e) {
       console.error(e);
       setEstado('Error al guardar en la carpeta', 'warn');
-      toast('⚠ No se pudo guardar en la carpeta. Los datos quedaron en el navegador.');
+      toast('No se pudo guardar en la carpeta. Los datos quedaron en el navegador.');
     }
   }
   if (render) renderTodo();
@@ -555,7 +555,11 @@ async function importar(file) {
 function irA(tab) {
   // "Nuevo registro" y "Registros" ahora son subpestañas de "Servicios"
   if (tab === 'nuevo' || tab === 'registros') { irSubtabSv(tab === 'nuevo' ? 'nuevo' : 'historial'); tab = 'servicios'; }
-  $$('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  $$('.tab').forEach((b) => {
+    const activa = b.dataset.tab === tab;
+    b.classList.toggle('active', activa);
+    if (activa) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
   $$('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + tab));
   window.scrollTo(0, 0);
 }
@@ -804,7 +808,7 @@ function renderCatalogo() {
   const lista = [...db.aceites].sort((a, b) => (a.marca + a.linea + a.viscosidad).localeCompare(b.marca + b.linea + b.viscosidad));
   $('#catalogo-aceites').innerHTML = lista.map((a) => `
     <div class="producto" data-aid="${a.id}">
-      ${srcFoto(a) ? `<img src="${esc(srcFoto(a))}" alt="">` : '<div class="sin-foto">📷<br>Agregar foto</div>'}
+      ${srcFoto(a) ? `<img src="${esc(srcFoto(a))}" alt="">` : '<div class="sin-foto"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg><br>Agregar foto</div>'}
       <strong>${esc(a.marca)} ${esc(a.linea)}</strong>
       <small>${esc(a.viscosidad)} · ${esc(a.tipo)}</small>
     </div>`).join('') || '<p class="vacio">El catálogo está vacío.</p>';
@@ -837,7 +841,7 @@ function formAceite(a = null) {
       <div class="aceite-editor">
         <div class="foto-box" id="foto-box">
           <div id="foto-preview"></div>
-          <button type="button" class="btn small primary" id="foto-buscar" style="justify-content:center">🔍 Buscar en Google</button>
+          <button type="button" class="btn small primary" id="foto-buscar" style="justify-content:center"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg> Buscar en Google</button>
           <label class="btn small ghost" style="justify-content:center">Elegir archivo
             <input id="foto-input" type="file" accept="image/*" hidden>
           </label>
@@ -1080,7 +1084,7 @@ function renderRegistros() {
       <td><div class="celda-aceite">${fotoAceiteHTML(u, 'aceite-mini')}<span>${esc(u ? [u.aceiteLinea || u.aceiteMarca, u.aceiteViscosidad].filter(Boolean).join(' ') || u.aceite : '—')}</span></div></td>
       <td><span class="estado ${e.clave}">${esc(e.texto)}</span></td>
       <td class="acciones-fila">
-        <button class="btn tiny ghost" data-act="ver" data-vid="${v.id}" title="Ver y modificar">✏️</button>
+        <button class="btn tiny ghost" data-act="ver" data-vid="${v.id}" title="Ver y modificar"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
         <button class="btn tiny ghost" data-act="pdf-servicios" data-vid="${v.id}" title="PDF del historial">PDF</button>
         <button class="btn tiny wa" data-act="mensaje" data-vid="${v.id}">Mensaje</button>
       </td>
@@ -1258,7 +1262,7 @@ function renderRecordatorios() {
   const pendientes = todos.filter((x) => x.e.clave === 'vencido' && !x.s.recordatorioEnviado).sort((a, b) => a.e.vence.localeCompare(b.e.vence));
   const proximos = todos.filter((x) => x.e.clave !== 'vencido' && x.e.dias <= 30).sort((a, b) => a.e.dias - b.e.dias);
   const enviados = todos.filter((x) => x.s.recordatorioEnviado).sort((a, b) => b.s.recordatorioEnviado.localeCompare(a.s.recordatorioEnviado)).slice(0, 20);
-  $('#lista-pendientes').innerHTML = pendientes.map((x) => tarjetaRecordatorio(x, 'pendiente')).join('') || '<p class="vacio">No hay recordatorios pendientes hoy. 👍</p>';
+  $('#lista-pendientes').innerHTML = pendientes.map((x) => tarjetaRecordatorio(x, 'pendiente')).join('') || '<p class="vacio">No hay recordatorios pendientes hoy.</p>';
   $('#lista-proximos').innerHTML = proximos.map((x) => tarjetaRecordatorio(x, 'proximo')).join('') || '<p class="vacio">Nada en los próximos 30 días.</p>';
   $('#lista-enviados').innerHTML = enviados.map((x) => tarjetaRecordatorio(x, 'enviado')).join('') || '<p class="vacio">Aún no se han enviado recordatorios.</p>';
   // Seguimiento de reparaciones a los 6 meses

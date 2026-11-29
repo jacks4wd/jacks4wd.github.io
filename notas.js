@@ -163,8 +163,8 @@ function pintarNotas() {
       </div>
     </div>
     <div class="filtros">
-      <input id="nt-buscar" type="search" placeholder="Buscar por número, cliente, vehículo, técnico o descripción…" value="${esc(notaFiltro.q)}">
-      <select id="nt-filtro">
+      <input id="nt-buscar" aria-label="Buscar notas de entrega" type="search" placeholder="Buscar por número, cliente, vehículo, técnico o descripción…" value="${esc(notaFiltro.q)}">
+      <select id="nt-filtro" aria-label="Filtrar notas de entrega por estado">
         <option value="">Todas</option>
         <option value="abierta" ${notaFiltro.estado === 'abierta' ? 'selected' : ''}>Abiertas</option>
         <option value="cerrada" ${notaFiltro.estado === 'cerrada' ? 'selected' : ''}>Cerradas</option>
@@ -186,7 +186,7 @@ function pintarNotas() {
             <td class="num">${fmtUSD(t.ganancia)}</td>
             <td><small>${n.estado === 'cerrada' ? n.pagos.map((p) => esc(nombreMetodo(p.metodo))).join(' + ') : '—'}</small></td>
             <td><span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span></td>
-            <td class="nota-acc"><div class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '👁' : '✏️'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button><button class="btn tiny danger" data-ntl="eliminar" title="Eliminar nota">🗑 Eliminar</button></div></td>
+            <td class="nota-acc"><div class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>' : '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button><button class="btn tiny danger" data-ntl="eliminar" title="Eliminar nota"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/></svg> Eliminar</button></div></td>
           </tr>`;
         }).join('')}</tbody>
       </table>
@@ -675,7 +675,7 @@ function resumenHTML() {
       <h2>Resumen de ${nombreMes(admMes)}</h2>
       <div class="mes-sel">
         <button class="btn small ghost" data-adm="mes-prev" aria-label="Mes anterior">‹</button>
-        <input type="month" id="adm-mes" value="${admMes}">
+        <input type="month" id="adm-mes" aria-label="Mes del resumen" value="${admMes}">
         <button class="btn small ghost" data-adm="mes-next" aria-label="Mes siguiente">›</button>
       </div>
     </div>
@@ -780,7 +780,7 @@ function detalleCuentaHTML(cuenta) {
       <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Ingreso</th><th class="num">Retiro</th><th class="num">Saldo</th><th></th></tr></thead>
       <tbody>${movs.map((m) => `<tr>
         <td>${fmtFecha(m.fecha)}</td>
-        <td>${m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${m.vehiculo ? `<br><small class="hint">🚙 ${esc(m.vehiculo)}</small>` : ''}${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
+        <td>${m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${m.vehiculo ? `<br><small class="hint"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5Z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/></svg> ${esc(m.vehiculo)}</small>` : ''}${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
         <td class="num pos">${m.monto > 0 ? fmtUSD(m.monto) : ''}</td>
         <td class="num neg">${m.monto < 0 ? fmtUSD(-m.monto) : ''}</td>
         <td class="num"><strong>${fmtUSD(m.saldo)}</strong></td>

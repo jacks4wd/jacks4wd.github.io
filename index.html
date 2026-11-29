@@ -7,24 +7,28 @@
 <link rel="icon" type="image/png" href="img/icono.png">
 <link rel="apple-touch-icon" href="img/icono-app.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#c2410c">
+<meta name="theme-color" content="#b43a08">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jacks4WD">
-<link rel="stylesheet" href="styles.css?v=af9c49b53f">
+<!-- Barlow, la misma tipografía de la tienda; sin internet se usa la del sistema -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=c252dfebc8">
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
     <img src="img/logo.png" class="logo-img" alt="Jacks4WD">
-    <small>Registro de clientes<br>y servicios</small>
+    <h1 class="app-titulo">Registro de clientes<br>y servicios</h1>
   </div>
   <div class="storage">
     <span id="estado-datos" class="pill">Sin conectar</span>
     <label class="wa-sel" title="Qué WhatsApp se abre en este dispositivo">WhatsApp
       <select id="sel-whatsapp"><option value="business">Business</option><option value="normal">Normal</option></select>
     </label>
-    <button class="btn small ghost solo-admin" id="btn-ir-config" title="Puntos de revisión, técnicos y catálogo de aceites">⚙ Configuración</button>
+    <button class="btn small ghost solo-admin" id="btn-ir-config" title="Puntos de revisión, técnicos y catálogo de aceites"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg> Configuración</button>
     <button id="btn-conectar" class="btn small">Conectar carpeta de datos</button>
     <button id="btn-exportar" class="btn small ghost solo-admin" title="Descargar copia de seguridad">Exportar copia</button>
     <label class="btn small ghost solo-admin" title="Cargar una copia de seguridad">Importar
@@ -33,8 +37,8 @@
   </div>
 </header>
 
-<nav class="tabs" role="tablist">
-  <button class="tab active" data-tab="inicio">Inicio</button>
+<nav class="tabs" aria-label="Secciones">
+  <button class="tab active" data-tab="inicio" aria-current="page">Inicio</button>
   <button class="tab" data-tab="servicios">Servicios</button>
   <button class="tab" data-tab="citas">Citas</button>
   <button class="tab" data-tab="revisiones">Revisiones</button>
@@ -120,8 +124,8 @@
         <button type="button" id="btn-nuevo-sv" class="btn primary">+ Nuevo cambio de aceite</button>
       </div>
       <div class="filtros">
-        <input id="buscar-registros" type="search" placeholder="Buscar por nombre, teléfono, placa, marca o modelo…">
-        <select id="filtro-estado">
+        <input id="buscar-registros" aria-label="Buscar servicios" type="search" placeholder="Buscar por nombre, teléfono, placa, marca o modelo…">
+        <select id="filtro-estado" aria-label="Filtrar servicios por estado">
           <option value="">Todos</option>
           <option value="vencido">Vencidos</option>
           <option value="pronto">Por vencer (15 días)</option>
@@ -157,7 +161,7 @@
           <h2>Enviar mensaje manual</h2>
           <p class="hint" style="margin:0">Envía un recordatorio, un mensaje libre o una prueba a cualquier cliente, sin esperar los 3 meses.</p>
         </div>
-        <button id="btn-mensaje-manual" class="btn wa">✉ Enviar mensaje</button>
+        <button id="btn-mensaje-manual" class="btn wa"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg> Enviar mensaje</button>
       </div>
     </div>
     <div class="card">
@@ -243,8 +247,8 @@
         <button id="btn-nuevo-pres" class="btn primary">+ Nuevo presupuesto</button>
       </div>
       <div class="filtros">
-        <input id="buscar-pres" type="search" placeholder="Buscar por cliente, vehículo, número o descripción…">
-        <select id="filtro-pres">
+        <input id="buscar-pres" aria-label="Buscar presupuestos" type="search" placeholder="Buscar por cliente, vehículo, número o descripción…">
+        <select id="filtro-pres" aria-label="Filtrar presupuestos por estado">
           <option value="">Todos</option>
           <option value="pendiente">Pendientes</option>
           <option value="aprobado">Aprobados</option>
@@ -306,8 +310,8 @@
           <button type="button" id="btn-nueva-rev" class="btn primary">+ Nueva revisión</button>
         </div>
         <div class="filtros">
-          <input id="rv-buscar" type="search" placeholder="Buscar por cliente, vehículo, placa, técnico o número…">
-          <select id="rv-filtro-tipo">
+          <input id="rv-buscar" aria-label="Buscar revisiones" type="search" placeholder="Buscar por cliente, vehículo, placa, técnico o número…">
+          <select id="rv-filtro-tipo" aria-label="Filtrar revisiones por tipo">
             <option value="">Todas</option>
             <option value="basica">Básicas</option>
             <option value="completa">Completas</option>
@@ -354,14 +358,14 @@
 <script src="nube-config.js?v=549ba105a0"></script>
 <script src="garantias-datos.js?v=a258058eab"></script>
 <script src="aceites-fotos.js?v=0db4da2da7"></script>
-<script src="app.js?v=ce5cf08f1e"></script>
-<script src="presupuestos.js?v=7e9ea6f0a4"></script>
-<script src="revisiones.js?v=6794f3a365"></script>
-<script src="reparaciones.js?v=835a68a70a"></script>
-<script src="ingresos.js?v=1607e8ba3f"></script>
-<script src="notas.js?v=3f06ef3ff5"></script>
-<script src="configuracion.js?v=32859246bc"></script>
-<script src="clientes.js?v=e09ac00da6"></script>
-<script src="nube.js?v=51babc8c94"></script>
+<script src="app.js?v=84e6c25a9c"></script>
+<script src="presupuestos.js?v=12a4a72c1f"></script>
+<script src="revisiones.js?v=125eef745c"></script>
+<script src="reparaciones.js?v=e1fcbc9f86"></script>
+<script src="ingresos.js?v=49a0b7019e"></script>
+<script src="notas.js?v=104188d413"></script>
+<script src="configuracion.js?v=d41ac0eeec"></script>
+<script src="clientes.js?v=f597445ed7"></script>
+<script src="nube.js?v=1fadc2bbec"></script>
 </body>
 </html>

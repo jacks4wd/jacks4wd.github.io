@@ -186,12 +186,12 @@ const Nube = (() => {
       try {
         setEstado('Guardando…', 'warn');
         const errores = await sincronizarAhora();
-        if (errores) { setEstado('Algunos cambios no se guardaron', 'warn'); toast('⚠ Algunos cambios no se pudieron guardar en la nube. Revisa la conexión.'); }
+        if (errores) { setEstado('Algunos cambios no se guardaron', 'warn'); toast('Algunos cambios no se pudieron guardar en la nube. Revisa la conexión.'); }
         else setEstado(estadoListo(), 'ok');
       } catch (e) {
         if (e.message === 'SIN_SESION') { mostrarLogin('Tu sesión expiró. Vuelve a entrar; tus cambios se guardarán al entrar.'); return; }
         setEstado('Sin conexión: cambios pendientes', 'warn');
-        toast('⚠ Sin conexión con la nube. Los cambios se guardarán cuando vuelva la conexión.');
+        toast('Sin conexión con la nube. Los cambios se guardarán cuando vuelva la conexión.');
       }
     });
     sincronizando = actual;
@@ -241,7 +241,7 @@ const Nube = (() => {
   }
 
   // ---------- Interfaz ----------
-  const estadoListo = () => `☁ Nube · ${perfil?.nombre || ''} (${esAdmin() ? 'administrador' : 'taller'})`;
+  const estadoListo = () => `Nube · ${perfil?.nombre || ''} (${esAdmin() ? 'administrador' : 'taller'})`;
 
   function aplicarRol() {
     document.body.classList.toggle('rol-taller', !esAdmin());

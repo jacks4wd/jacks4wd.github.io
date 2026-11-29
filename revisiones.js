@@ -333,7 +333,7 @@ const esAdminUI = () => !document.body.classList.contains('rol-taller');
 function barraEstadoRev(r) {
   if (rvNuevo) return '';
   if (rvBloqueada(r)) {
-    return `<div class="card rv-bloqueo">🔒 Esta revisión está <strong>${ESTADOS_RVS[r.estado].toLowerCase()}</strong>${r.fechaCierre ? ` desde el ${fmtFecha(r.fechaCierre)}` : ''}: no se puede modificar.
+    return `<div class="card rv-bloqueo"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Esta revisión está <strong>${ESTADOS_RVS[r.estado].toLowerCase()}</strong>${r.fechaCierre ? ` desde el ${fmtFecha(r.fechaCierre)}` : ''}: no se puede modificar.
       ${esAdminUI() ? '<button type="button" class="btn small ghost" data-rv="reabrir-rev">Reabrir revisión</button>' : ''}</div>`;
   }
   return '';
@@ -734,7 +734,7 @@ function renderHistorialRev() {
       <td class="rv-resultado">${resultadoHTML(r)}</td>
       <td><span class="estado-rvs ${r.estado || 'abierta'}">${ESTADOS_RVS[r.estado] || 'Abierta'}</span></td>
       <td class="acciones-fila">
-        <button class="btn tiny ghost" data-rvh="editar" title="${rvBloqueada(r) ? 'Ver' : 'Modificar'}">${rvBloqueada(r) ? '👁' : '✏️'}</button>
+        <button class="btn tiny ghost" data-rvh="editar" title="${rvBloqueada(r) ? 'Ver' : 'Modificar'}">${rvBloqueada(r) ? '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>' : '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'}</button>
         <button class="btn tiny ghost" data-rvh="pdf">PDF</button>
         <button class="btn tiny wa" data-rvh="wa">WhatsApp</button>
         <button class="btn tiny ghost" data-rvh="presupuesto">Presupuesto</button>

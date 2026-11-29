@@ -115,7 +115,7 @@ function renderReparaciones() {
         ? `<button type="button" class="estado-rep estado-cambiar ${r.estado}" data-replista="estado" title="Cambiar estado">${ESTADOS_REP[r.estado]}</button>`
         : `<span class="estado-rep ${r.estado}">${ESTADOS_REP[r.estado]}</span>`}</td>
       <td class="acciones-fila">
-        <button class="btn tiny ghost" data-replista="editar" title="${soloLectura() ? 'Ver' : 'Modificar'}">${soloLectura() ? '👁' : '✏️'}</button>
+        <button class="btn tiny ghost" data-replista="editar" title="${soloLectura() ? 'Ver' : 'Modificar'}">${soloLectura() ? '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>' : '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'}</button>
         <button class="btn tiny ghost" data-replista="pdf">PDF</button>
         ${soloLectura() ? '' : '<button class="btn tiny ghost" data-replista="enlace" title="Enlace / QR del historial del cliente">QR</button>'}
       </td>
@@ -252,11 +252,11 @@ function pintarEditorRep() {
         <div class="rv-tipos">${Object.entries(TIPOS_REP).map(([k, n]) => `<button type="button" class="rv-tipo ${r.tipo === k ? 'activo' : ''}" data-rep="tipo" data-tipo="${k}">${n}</button>`).join('')}</div>
         <fieldset style="margin-top:12px"><legend>Cliente y vehículo</legend><div id="rep-cliente">${clienteRepHTML(r)}</div></fieldset>
       </div>` : `
-    ${!repNueva && reemplazoDe(r) ? `<div class="card rep-reemplazada">⚠ Esta versión fue <strong>reemplazada</strong> por una corrección (versión ${reemplazoDe(r).version || 2}). Se conserva solo como historial. <a href="#" data-rep="ver-version" data-vid="${reemplazoDe(r).id}">Ver versión vigente</a></div>` : ''}
+    ${!repNueva && reemplazoDe(r) ? `<div class="card rep-reemplazada"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20Z"/><path d="M12 10v5M12 18h.01"/></svg> Esta versión fue <strong>reemplazada</strong> por una corrección (versión ${reemplazoDe(r).version || 2}). Se conserva solo como historial. <a href="#" data-rep="ver-version" data-vid="${reemplazoDe(r).id}">Ver versión vigente</a></div>` : ''}
     ${!repNueva && r.reemplazaA ? `<div class="card rep-correccion">✎ <strong>Versión ${r.version || 2}</strong>: corrige la versión anterior${r.motivoCorreccion ? ` — ${esc(r.motivoCorreccion)}` : ''}.</div>` : ''}
     <div class="card rep-estado-card">
       ${cerrada ? `
-        <div class="rep-cerrada">🔒 ${tipoRep(r)} <strong>${r.estado === 'cancelado' ? 'cancelada' : 'culminada'}</strong>${r.fechaCierre ? ` el ${fmtFecha(r.fechaCierre)}` : ''}${r.cerradoPor ? ` por ${esc(r.cerradoPor)}` : ''}.
+        <div class="rep-cerrada"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> ${tipoRep(r)} <strong>${r.estado === 'cancelado' ? 'cancelada' : 'culminada'}</strong>${r.fechaCierre ? ` el ${fmtFecha(r.fechaCierre)}` : ''}${r.cerradoPor ? ` por ${esc(r.cerradoPor)}` : ''}.
           Los ítems, el técnico y el estado ya no se pueden modificar. Solo puedes agregar notas y el número de nota de entrega.${!soloLectura() && vigente(r) ? ' Si se cerró con un error, usa <strong>Corregir (nueva versión)</strong>.' : ''}</div>`
       : `
         <div class="rep-estado-acciones">

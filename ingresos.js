@@ -65,7 +65,7 @@ function renderTablaIng() {
       <td>${esc(x.motivo)}</td>
       <td><span class="estado-rvs ${x.estado}">${ESTADOS_RVS[x.estado]}</span></td>
       <td class="acciones-fila">
-        <button class="btn tiny ghost" data-ingl="editar" title="${ingBloqueado(x) ? 'Ver' : 'Modificar'}">${ingBloqueado(x) ? '👁' : '✏️'}</button>
+        <button class="btn tiny ghost" data-ingl="editar" title="${ingBloqueado(x) ? 'Ver' : 'Modificar'}">${ingBloqueado(x) ? '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>' : '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'}</button>
         <button class="btn tiny ghost" data-ingl="pdf">PDF</button>
       </td>
     </tr>`;
@@ -117,7 +117,7 @@ function pintarFormIng() {
   const pres = x.presupuestoId && (db.presupuestos || []).find((p) => p.id === x.presupuestoId);
   const rep = x.reparacionId && (db.reparaciones || []).find((r) => r.id === x.reparacionId);
   $('#rv-ingreso').innerHTML = `
-    ${bloq ? `<div class="card rv-bloqueo">🔒 Este diagnóstico está <strong>${ESTADOS_RVS[x.estado].toLowerCase()}</strong>: no se puede modificar.
+    ${bloq ? `<div class="card rv-bloqueo"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Este diagnóstico está <strong>${ESTADOS_RVS[x.estado].toLowerCase()}</strong>: no se puede modificar.
       ${esAdminUI() ? '<button type="button" class="btn small ghost" data-ing="reabrir">Reabrir</button>' : ''}</div>` : ''}
     <div class="card">
       <div class="form-head">

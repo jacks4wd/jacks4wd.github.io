@@ -97,7 +97,7 @@ function renderPresupuestos() {
       <td class="num"><strong>${fmtUSD(totalesPres(p).total)}</strong>${p.estado === 'aprobado' && p.aprobacion ? `<br><small class="hint">Aprobado: ${fmtUSD(totalesPres({ items: p.aprobacion.items.filter((i) => i.aprobado) }).total)}</small>` : ''}</td>
       <td><button type="button" class="estado-pres estado-cambiar ${p.estado}" data-pact="estado-lista" data-pid="${p.id}" title="Cambiar estado">${ESTADOS_PRES[p.estado] || p.estado}</button></td>
       <td class="acciones-fila">
-        <button class="btn tiny ghost" data-pact="editar-lista" data-pid="${p.id}" title="Modificar">✏️</button>
+        <button class="btn tiny ghost" data-pact="editar-lista" data-pid="${p.id}" title="Modificar"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
         <button class="btn tiny ghost" data-pact="pdf-lista" data-pid="${p.id}">PDF</button>
         <button class="btn tiny ghost solo-admin" data-pact="enlace-lista" data-pid="${p.id}" title="Enlace / QR del historial del cliente">QR</button>
         <button class="btn tiny wa" data-pact="wa-lista" data-pid="${p.id}">WhatsApp</button>
@@ -425,7 +425,7 @@ function pintarPanelEstado() {
     const ap = (p.aprobacion?.items || []).filter((it) => it.aprobado);
     cont.innerHTML = `<div class="card pres-estado">
       <h3>Estado del presupuesto: <span class="estado-pres ${p.estado}">${ESTADOS_PRES[p.estado]}</span></h3>
-      <div class="rep-cerrada">🔒 Su reparación ${numRep(rep.numero)} está <strong>${rep.estado === 'cancelado' ? 'cancelada' : 'culminada'}</strong>. La aprobación ya no se puede modificar.
+      <div class="rep-cerrada"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Su reparación ${numRep(rep.numero)} está <strong>${rep.estado === 'cancelado' ? 'cancelada' : 'culminada'}</strong>. La aprobación ya no se puede modificar.
         ${p.aprobacion ? `<br>Aprobado el ${fmtFecha(p.aprobacion.fecha)} · ${ap.length} de ${p.aprobacion.items.length} ítem(s) · Total aprobado $${fmtUSD(totalesPres({ items: ap }).total)}` : ''}</div>
       <div class="actions" style="justify-content:flex-start;margin-top:8px"><button type="button" class="btn small primary" data-pact="ver-reparacion">Ver reparación</button>${p.aprobacion ? '<button type="button" class="btn small wa" data-pact="informar-equipo">Informar al equipo</button>' : ''}</div>
     </div>`;

@@ -122,7 +122,7 @@
   const pie = () => {
     const tienda = (typeof NUBE_CONFIG !== 'undefined' && NUBE_CONFIG.urlTienda ? NUBE_CONFIG.urlTienda.replace(/\/$/, '') : '');
     const tokenValido = /^[A-Za-z0-9]{24,64}$/.test(token);
-    const enlaceTienda = (tienda && tokenValido) ? `<a class="btn" href="${tienda}/#/?cliente=${token}">🛍️ Tienda con descuento</a>` : '';
+    const enlaceTienda = (tienda && tokenValido) ? `<a class="btn" href="${tienda}/#/?cliente=${token}"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5Z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg> Tienda con descuento</a>` : '';
     return `<div class="acciones"><a class="btn wa" href="https://wa.me/${TALLER.wa}" target="_blank" rel="noopener">Escribir al taller por WhatsApp</a>${enlaceTienda}<a class="btn" href="garantias.html">Póliza de garantías</a></div>
     <footer><strong>${TALLER.nombre}</strong> · ${TALLER.direccion} · Telf: ${TALLER.telefono}</footer>`;
   };
@@ -301,7 +301,7 @@
         </div>` : `<div class="veh">${esc(v.marca)} ${esc(v.modelo)}${v.anio ? ' ' + esc(v.anio) : ''}</div>
         ${v.placa ? `<span class="placa">${esc(v.placa)}</span>` : ''}`}
       </header>
-      ${ult ? `<div class="card"><div class="prox">${fotoAceite(ult) ? `<img class="envase" src="${esc(fotoAceite(ult))}" alt="Aceite usado">` : '<div class="ic">🛢️</div>'}<div>
+      ${ult ? `<div class="card"><div class="prox">${fotoAceite(ult) ? `<img class="envase" src="${esc(fotoAceite(ult))}" alt="Aceite usado">` : '<div class="ic"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/></svg></div>'}<div>
         <div class="muted">Próximo cambio de aceite</div>
         <b>${km(ult.proximoKm) || 'Según kilometraje'}</b> <span class="muted">o el ${fecha(sumarMeses(ult.fecha, MESES_ACEITE))}, lo que ocurra primero</span>
       </div></div></div>` : ''}

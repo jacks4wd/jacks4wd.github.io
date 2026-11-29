@@ -29,7 +29,7 @@ function renderClientes() {
           <div class="cli-cab-acc"><span class="contador" id="cli-total"></span>
           <button type="button" class="btn primary" id="cli-nuevo">+ Crear nuevo cliente</button></div>
         </div>
-        <input id="cli-buscar" type="search" placeholder="Buscar por nombre, teléfono, placa, marca o modelo…" autocomplete="off">
+        <input id="cli-buscar" aria-label="Buscar clientes" type="search" placeholder="Buscar por nombre, teléfono, placa, marca o modelo…" autocomplete="off">
         <div class="table-wrap">
           <table>
             <thead><tr><th>Cliente</th><th>Teléfono</th><th>Vehículos</th><th>Historial</th><th></th></tr></thead>
@@ -62,12 +62,12 @@ function renderClientes() {
     return `<tr data-cid="${c.id}">
       <td><strong>${esc(c.nombre)}</strong></td>
       <td>${esc(c.telefono)}</td>
-      <td>${vs.map((v) => `<span class="cli-veh">${esc(v.marca)} ${esc(v.modelo)} · <strong>${esc(v.placa)}</strong>${v.token ? ' <span title="Tiene enlace / QR">🔗</span>' : ''}</span>`).join('') || '<span class="hint">Sin vehículos</span>'}</td>
+      <td>${vs.map((v) => `<span class="cli-veh">${esc(v.marca)} ${esc(v.modelo)} · <strong>${esc(v.placa)}</strong>${v.token ? ' <span title="Tiene enlace / QR"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></span>' : ''}</span>`).join('') || '<span class="hint">Sin vehículos</span>'}</td>
       <td><small>${esc(textoUso(uso)) || '<span class="hint">Sin historial</span>'}</small></td>
       <td class="acciones-fila">
-        <button class="btn tiny ghost" data-cli="ver" title="Ver">👁</button>
-        <button class="btn tiny ghost" data-cli="editar" title="Editar">✏️</button>
-        <button class="btn tiny danger" data-cli="eliminar" title="Eliminar">🗑</button>
+        <button class="btn tiny ghost" data-cli="ver" title="Ver"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <button class="btn tiny ghost" data-cli="editar" title="Editar"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+        <button class="btn tiny danger" data-cli="eliminar" title="Eliminar"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/></svg></button>
       </td>
     </tr>`;
   }).join('');
@@ -110,7 +110,7 @@ function verCliente(cid) {
         </div>`; }).join('') || '<p class="hint">Sin vehículos.</p>'}
     </div>
     <div class="actions" style="justify-content:flex-start">
-      <button class="btn small primary" data-cliver="editar">✏️ Editar</button>
+      <button class="btn small primary" data-cliver="editar"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg> Editar</button>
     </div>`);
   $('#modal-body').onclick = (e) => {
     const b = e.target.closest('[data-cliver]'); if (!b) return;
