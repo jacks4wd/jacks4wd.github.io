@@ -923,3 +923,5 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
 .semana .table-wrap { border-top: 1px solid var(--line); padding: 0 8px 8px; }
 .doc-editor textarea[data-ni="desc"] { resize: none; overflow: hidden; line-height: 1.35; font-family: inherit; display: block; width: 100%; }
 .doc-editor .nota-doc-items input.num { text-align: right; }
+
+.doc-editor input.costo-auto { background: #f3f4f6; color: var(--muted); cursor: not-allowed; }

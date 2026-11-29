@@ -30,13 +30,15 @@ const siguienteNumeroNota = () => Math.max(0, ...(db.notas || []).map((n) => n.n
 const esMO = (it) => it.unidad === 'M/o';
 const n0 = (x) => (Number.isFinite(x) ? x : 0);
 const lineaPVP = (it) => r2(n0(it.cant) * n0(it.pvp));
-const lineaCosto = (it) => r2(n0(it.cant) * n0(it.costo));
+// En la mano de obra (M/o) el costo NO se escribe: es el 40 % del PVP, lo que se le paga al técnico
+const costoUnit = (it) => (esMO(it) ? r2(n0(it.pvp) * COMISION_TECNICO) : it.costo);
+const lineaCosto = (it) => r2(n0(it.cant) * n0(costoUnit(it)));
 const itemsNota = (n) => (n.items || []).filter((it) => (it.desc || '').trim() || Number.isFinite(it.pvp));
 
 function totalesNota(n) {
   const its = itemsNota(n);
   const total = r2(its.reduce((a, it) => a + lineaPVP(it), 0));
-  const costo = r2(its.reduce((a, it) => a + lineaCosto(it), 0));
+  const costo = r2(its.filter((it) => !esMO(it)).reduce((a, it) => a + lineaCosto(it), 0)); // costo de productos
   const mo = r2(its.filter(esMO).reduce((a, it) => a + lineaPVP(it), 0));
   const comision = r2(mo * COMISION_TECNICO);
   // La ganancia ya descuenta lo que se le paga al técnico (40 % de la mano de obra)
@@ -294,7 +296,9 @@ function filaNotaHTML(it, i) {
     </td>
     <td><textarea data-ni="desc" rows="1" placeholder="Descripción del ítem" aria-label="Descripción">${esc(it.desc)}</textarea></td>
     <td class="col-sku"><input data-ni="sku" value="${esc(it.sku)}" placeholder="—" aria-label="SKU"></td>
-    <td class="num"><input data-ni="costo" class="num" inputmode="decimal" value="${decCampo(it.costo)}" placeholder="0.00" aria-label="Costo unitario"></td>
+    <td class="num">${esMO(it)
+      ? `<input data-ni="costo" class="num costo-auto" value="${decCampo(costoUnit(it))}" placeholder="40 %" readonly tabindex="-1" title="Mano de obra: el costo es el 40 % del precio (pago al técnico)" aria-label="Costo unitario (40 % automático)">`
+      : `<input data-ni="costo" class="num" inputmode="decimal" value="${decCampo(it.costo)}" placeholder="0.00" aria-label="Costo unitario">`}</td>
     <td class="num"><input data-ni="pvp" class="num" inputmode="decimal" value="${decCampo(it.pvp)}" placeholder="0.00" aria-label="Precio unitario"></td>
     <td class="num col-total">${fmtUSD(lineaPVP(it))}</td>
     <td class="col-quitar"><button type="button" class="btn tiny ghost" data-nt="quitar" title="Quitar línea">✕</button></td>
@@ -303,13 +307,13 @@ function filaNotaHTML(it, i) {
 
 function filaNotaFijaHTML(it) {
   return `<tr><td>${fmtCant(it.cant)} ${esc(it.unidad)}</td><td>${esc(it.desc)}</td><td>${esc(it.sku)}</td>
-    <td class="num">${Number.isFinite(it.costo) ? fmtUSD(it.costo) : '—'}</td><td class="num">${fmtUSD(n0(it.pvp))}</td><td class="num">${fmtUSD(lineaPVP(it))}</td><td></td></tr>`;
+    <td class="num">${Number.isFinite(costoUnit(it)) ? fmtUSD(costoUnit(it)) : '—'}</td><td class="num">${fmtUSD(n0(it.pvp))}</td><td class="num">${fmtUSD(lineaPVP(it))}</td><td></td></tr>`;
 }
 
 function sumasNotaHTML(n) {
   const t = totalesNota(n);
-  return `<div><span>COSTO USD:</span><span>${fmtUSD(t.costo)}</span></div>
-    <div><span>TÉCNICO (40% M/o):</span><span>${fmtUSD(t.comision)}</span></div>
+  return `<div><span>COSTO PRODUCTOS USD:</span><span>${fmtUSD(t.costo)}</span></div>
+    ${t.mo ? `<div><span>COSTO M/O (TÉCNICO 40%):</span><span>${fmtUSD(t.comision)}</span></div>` : ''}
     <div><span>GANANCIA USD:</span><span class="${t.ganancia < 0 ? 'neg' : 'pos'}">${fmtUSD(t.ganancia)}</span></div>
     <div class="total"><span>TOTAL USD:</span><span>${fmtUSD(t.total)}</span></div>`;
 }
@@ -360,7 +364,7 @@ function pintarEditorNota() {
           <label class="r">VEHÍCULO: ${campo('nt-vehiculo', n.vehiculo, 'placeholder="Marca, modelo, placa"')}</label>
         </div>
         <div class="doc-fila2 doc-fila-opc">
-          <label>TÉCNICO: ${cerrada ? `<span>${esc(n.tecnico || '—')}</span>` : `<select id="nt-tecnico">${opcionesTecnico(n.tecnico)}</select>
+          <label>TÉCNICO: ${cerrada ? `<span>${esc(n.tecnico || '—')}</span>` : `<select id="nt-tecnico">${opcionesTecnico(n.tecnico).replace('>Selecciona…<', '>Sin técnico (solo venta)<')}</select>
             <input id="nt-tecnico-otro" value="${otro ? esc(n.tecnico) : ''}" placeholder="Nombre" ${otro ? '' : 'hidden'}>`}</label>
           <label class="r">N° NOTA: ${cerrada ? `<span>${n.numero}</span>` : `<input id="nt-numero" inputmode="numeric" value="${n.numero}" style="max-width:90px">`}</label>
         </div>
@@ -372,7 +376,7 @@ function pintarEditorNota() {
       </table>
       ${cerrada ? '' : `<div class="doc-add">
         <button type="button" class="btn small ghost" data-nt="linea">+ Agregar línea</button>
-        <small class="hint">Tipo <strong>M/o</strong> = mano de obra: el técnico de la nota recibe el 40 %. Pulsa <strong>Enter</strong> para agregar otra línea.</small>
+        <small class="hint">Tipo <strong>M/o</strong> = mano de obra: solo pon el precio, el costo es el 40 % automático para el técnico. Sin M/o (solo venta) no hace falta técnico. Pulsa <strong>Enter</strong> para agregar otra línea.</small>
       </div>`}
 
       <div class="doc-totales">
@@ -407,13 +411,24 @@ function leerEditorNota() {
   n.items = $$('#nt-lineas tr[data-nl]').map((tr) => {
     const g = (k) => tr.querySelector(`[data-ni="${k}"]`).value;
     const cant = parseDec(g('cant'));
-    return { cant: Number.isFinite(cant) ? cant : 1, unidad: g('unidad') || 'Und.', desc: g('desc').trim(), sku: g('sku').trim(), costo: parseDec(g('costo')), pvp: parseDec(g('pvp')) };
+    const it = { cant: Number.isFinite(cant) ? cant : 1, unidad: g('unidad') || 'Und.', desc: g('desc').trim(), sku: g('sku').trim(), costo: parseDec(g('costo')), pvp: parseDec(g('pvp')) };
+    if (esMO(it)) it.costo = Number.isFinite(it.pvp) ? costoUnit(it) : NaN; // 40 % automático
+    return it;
   });
 }
 
 function actualizarTotalesNota() {
   leerEditorNota();
-  $$('#nt-lineas tr[data-nl]').forEach((tr, i) => { tr.querySelector('.col-total').textContent = fmtUSD(lineaPVP(notaEdit.items[i])); });
+  $$('#nt-lineas tr[data-nl]').forEach((tr, i) => {
+    const it = notaEdit.items[i];
+    tr.querySelector('.col-total').textContent = fmtUSD(lineaPVP(it));
+    const c = tr.querySelector('[data-ni="costo"]');
+    // Al pasar a M/o o salir de ella, se cambia el campo de costo (automático / manual)
+    if (esMO(it) !== c.classList.contains('costo-auto')) {
+      if (!esMO(it)) it.costo = NaN;
+      c.closest('td').outerHTML = filaNotaHTML(it, i).match(/<td class="num">[\s\S]*?<\/td>/)[0];
+    } else if (esMO(it)) c.value = decCampo(costoUnit(it));
+  });
   $('#nt-nitems').textContent = itemsNota(notaEdit).length;
   $('#nt-sumas').innerHTML = sumasNotaHTML(notaEdit);
 }
@@ -459,6 +474,8 @@ async function cerrarNota() {
   if (!(t.total > 0)) { await avisar('El total de la nota debe ser mayor que 0 para cerrarla.'); return; }
   const sinPvp = itemsNota(n).filter((it) => !Number.isFinite(it.pvp)).length;
   if (sinPvp) { await avisar(`Hay ${sinPvp} línea(s) sin PVP. Completa el precio de venta antes de cerrar.`); return; }
+  // El técnico solo es obligatorio si la nota tiene mano de obra (una venta sola no lo necesita)
+  if (t.mo && !n.tecnico) { await avisar('Esta nota tiene mano de obra (M/o): elige el técnico que la hizo para asignarle su 40 %. Si es solo venta, quita las líneas M/o.'); $('#nt-tecnico')?.focus(); return; }
   const sinCosto = itemsNota(n).filter((it) => !esMO(it) && !Number.isFinite(it.costo)).length;
   if (sinCosto && !await confirmar(`Hay ${sinCosto} línea(s) sin costo: se tomará costo 0 y la ganancia será todo el PVP. ¿Continuar?`)) return;
   const previos = n.pagosPrevios?.length ? n.pagosPrevios : [{ metodo: ultimoMetodo(), monto: t.total, ref: '' }];
@@ -528,7 +545,7 @@ async function cerrarNota() {
     pagos.forEach((p) => { const u = unidos.find((x) => x.metodo === p.metodo); if (u) { u.monto = r2(u.monto + p.monto); if (p.ref) u.ref = [u.ref, p.ref].filter(Boolean).join(' / '); } else unidos.push({ ...p, monto: r2(p.monto) }); });
     cerrarModal();
     try { localStorage.setItem(METODO_KEY, unidos[0].metodo); } catch { /* sin almacenamiento */ }
-    n.items.forEach((it) => { if (!esMO(it) && !Number.isFinite(it.costo)) it.costo = 0; if (esMO(it) && !Number.isFinite(it.costo)) it.costo = 0; });
+    n.items.forEach((it) => { if (esMO(it)) it.costo = costoUnit(it); else if (!Number.isFinite(it.costo)) it.costo = 0; });
     Object.assign(n, { estado: 'cerrada', pagos: unidos, fechaCierre: hoyISO(), cerradoEn: new Date().toISOString(), cerradoPor: quienSoy() });
     delete n.pagosPrevios;
     anotarEnReparacion(n);
