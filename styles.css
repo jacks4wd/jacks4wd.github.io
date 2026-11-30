@@ -777,6 +777,10 @@ body.rol-taller .solo-admin { display: none !important; }
 .ini-dia.vencido { background: var(--bad-bg); } .ini-dia.pronto { background: var(--warn-bg); }
 .ini-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ini-info small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Stickers fijos del taller (Inicio) */
+.ini-stickers { margin-top: 16px; }
+.ini-sticker-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
+.ini-sticker-fila .ini-info small { white-space: normal; }
 .ini-cuando { text-align: right; font-size: .85rem; color: var(--muted); }
 @media (max-width: 600px) { .ini-logo { height: 40px; } .ini-saludo { font-size: 1.35rem; } }
 

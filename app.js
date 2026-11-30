@@ -14,6 +14,17 @@ const CONFIG = {
   archivoDatos: 'taller.json',
 };
 
+// Stickers fijos del taller que se imprimen desde Inicio (etiqueta completa 130 × 76 mm, horizontal).
+// Para agregar otro aviso basta con sumar una entrada aquí.
+const STICKERS_TALLER = {
+  vidrios: {
+    nombre: 'Secado de vidrios ahumados',
+    linea: 'Secado de vidrios ahumados en proceso',
+    aviso: 'NO BAJAR LOS VIDRIOS',
+    plazo: 'POR 24 HORAS',
+  },
+};
+
 // ---------- Mensajes de WhatsApp editables (⚙ Configuración → Citas y mensajes) ----------
 // Se escriben con "variables" entre llaves que la app reemplaza al enviar.
 const MENSAJES_INICIALES = {
@@ -1328,7 +1339,25 @@ function renderInicio() {
           </div>`).join('') || '<p class="vacio">Nada pendiente en los próximos 30 días.</p>'}
         ${segRep && admin ? `<p class="hint" style="margin-bottom:0">Además hay ${segRep} seguimiento(s) de reparación pendiente(s).</p>` : ''}
       </div>
+    </div>
+    <div class="card ini-stickers">
+      <h3 class="ini-tit">Stickers del taller</h3>
+      ${Object.entries(STICKERS_TALLER).map(([clave, s]) => `
+        <div class="ini-sticker-fila">
+          <div class="ini-info"><strong>${esc(s.nombre)}</strong><small>“${esc(s.linea)}, ${esc(s.aviso.toLowerCase())} ${esc(s.plazo.toLowerCase())}” · etiqueta completa 13 × 7,6 cm, horizontal</small></div>
+          <div class="enlace-botones" style="margin:0">
+            <button type="button" class="btn small primary" data-sticker-taller="${clave}" data-accion="imprimir">Imprimir</button>
+            <button type="button" class="btn small ghost" data-sticker-taller="${clave}" data-accion="descargar">Descargar imagen</button>
+          </div>
+        </div>`).join('')}
+      <p class="hint" style="margin:8px 0 0">En la computadora elige la impresora térmica, tamaño 76 × 130 mm y márgenes "Ninguno". En tablet o teléfono usa <em>Descargar imagen</em> e imprímela desde la app de la impresora.</p>
     </div>`;
+  $$('#tab-inicio [data-sticker-taller]').forEach((b) => (b.onclick = async () => {
+    try {
+      if (b.dataset.accion === 'descargar') await descargarStickerTaller(b.dataset.stickerTaller);
+      else await imprimirStickerTaller(b.dataset.stickerTaller);
+    } catch (err) { toast(err.message || 'No se pudo preparar el sticker.'); }
+  }));
 }
 
 // ---------- Recordatorio de seguimiento 6 meses después de la última reparación ----------
@@ -2175,6 +2204,89 @@ async function imprimirHojaStickers(vids) {
     const imprimir = () => setTimeout(() => window.print(), 50);
     if (!img.complete) img.onload = imprimir; else imprimir();
   });
+}
+
+// ===================== STICKERS DEL TALLER (avisos fijos, hoja completa en horizontal) =====================
+// Diseño horizontal de 130 × 76 mm (toda la etiqueta) que se imprime girado 90° en el papel de 76 × 130 mm.
+// La lista STICKERS_TALLER está al inicio del archivo (Inicio la usa al arrancar).
+
+// Escribe un texto centrado, reduciendo la letra hasta que quepa en "ancho"
+function textoAjustado(ctx, texto, x, y, ancho, tam, peso, fuente) {
+  let t = tam;
+  do { ctx.font = `${peso} ${t}px ${fuente}`; t -= 1; } while (ctx.measureText(texto).width > ancho && t > 8);
+  ctx.fillText(texto, x, y);
+}
+
+function dibujarStickerTaller(ctx, mm, s, logo) {
+  const W = HOJA_STICKER.alto * mm; const H = HOJA_STICKER.ancho * mm; // 130 × 76 mm, horizontal
+  const fuente = '"Segoe UI", Roboto, Arial, sans-serif';
+  const m = 2 * mm; const pad = 4 * mm; const cw = W - 2 * (m + pad); const cx = W / 2;
+  ctx.fillStyle = '#000'; ctx.strokeStyle = '#000';
+  const lb = Math.max(3, Math.round(0.5 * mm));
+  ctx.lineWidth = lb;
+  ctx.strokeRect(m + lb / 2, m + lb / 2, W - 2 * m - lb, H - 2 * m - lb);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // Logo
+  let y = m + pad;
+  const lh = 13 * mm; const lw = Math.min(cw * 0.55, lh * logo.width / logo.height);
+  const lhReal = lw * logo.height / logo.width;
+  ctx.drawImage(logo, cx - lw / 2, y, lw, lhReal);
+  y += lhReal + 3 * mm;
+  // Línea del aviso
+  textoAjustado(ctx, s.linea.toUpperCase(), cx, y + 3 * mm, cw, Math.round(5.4 * mm), 700, fuente);
+  y += 7.5 * mm;
+  // Franja negra con el aviso principal (texto en blanco)
+  const fh = H - m - pad - y; // lo que queda hasta abajo
+  ctx.fillRect(m + pad * 0.5, y, W - 2 * m - pad, fh);
+  ctx.fillStyle = '#fff';
+  textoAjustado(ctx, s.aviso, cx, y + fh * 0.34, cw - 4 * mm, Math.round(10.5 * mm), 900, fuente);
+  textoAjustado(ctx, s.plazo, cx, y + fh * 0.74, cw - 4 * mm, Math.round(8.5 * mm), 900, fuente);
+  ctx.fillStyle = '#000';
+}
+
+async function lienzoStickerTaller(clave) {
+  const s = STICKERS_TALLER[clave]; if (!s) throw new Error('Sticker desconocido.');
+  const logo = await cargarLogoSticker();
+  const mm = HOJA_STICKER.ppp / 25.4;
+  // Diseño horizontal
+  const d = document.createElement('canvas');
+  d.width = Math.round(HOJA_STICKER.alto * mm); d.height = Math.round(HOJA_STICKER.ancho * mm);
+  const dc = d.getContext('2d'); dc.fillStyle = '#fff'; dc.fillRect(0, 0, d.width, d.height);
+  dibujarStickerTaller(dc, mm, s, logo);
+  // Hoja de la impresora (76 × 130 mm) con el diseño girado 90°
+  const c = document.createElement('canvas');
+  c.width = Math.round(HOJA_STICKER.ancho * mm); c.height = Math.round(HOJA_STICKER.alto * mm);
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  const aj = ajusteStickers();
+  ctx.save(); ctx.translate(Math.round(aj.x * mm), Math.round(aj.y * mm) + c.height); ctx.rotate(-Math.PI / 2); ctx.drawImage(d, 0, 0); ctx.restore();
+  blancoYNegro(ctx, c.width, c.height);
+  return c;
+}
+
+async function imprimirStickerTaller(clave) {
+  const c = await lienzoStickerTaller(clave);
+  const area = $('#print-area');
+  area.innerHTML = `<img class="hoja-stickers" src="${c.toDataURL('image/png')}" alt="">`;
+  let estilo = $('#estilo-etiqueta');
+  if (!estilo) { estilo = document.createElement('style'); estilo.id = 'estilo-etiqueta'; document.head.appendChild(estilo); }
+  estilo.textContent = `@media print { @page { size: ${HOJA_STICKER.ancho}mm ${HOJA_STICKER.alto}mm; margin: 0; } }`;
+  const tituloOriginal = document.title;
+  document.title = 'Sticker ' + STICKERS_TALLER[clave].nombre;
+  return new Promise((listo) => {
+    const fin = () => { document.title = tituloOriginal; estilo.textContent = ''; window.removeEventListener('afterprint', fin); setTimeout(listo, 300); };
+    window.addEventListener('afterprint', fin);
+    const img = area.querySelector('img');
+    const imprimir = () => setTimeout(() => window.print(), 50);
+    if (!img.complete) img.onload = imprimir; else imprimir();
+  });
+}
+
+async function descargarStickerTaller(clave) {
+  const c = await lienzoStickerTaller(clave);
+  const a = document.createElement('a');
+  a.href = c.toDataURL('image/png');
+  a.download = `Sticker ${STICKERS_TALLER[clave].nombre}.png`;
+  a.click();
 }
 
 async function descargarHojaStickers(vids) {
