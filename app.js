@@ -170,6 +170,9 @@ function normalizarDatos(data) {
     s.fecha = fecha(s.fecha) || hoyISO(); s.recordatorioEnviado = fecha(s.recordatorioEnviado);
     s.km = num(s.km); s.proximoKm = num(s.proximoKm);
     s.creado = typeof s.creado === 'string' ? s.creado : '';
+    // Documentos (presupuesto, reparación, nota) que originaron el servicio
+    if (Array.isArray(s.docIds)) s.docIds = s.docIds.map(id).filter(Boolean).slice(0, 20); else delete s.docIds;
+    if (s.origenDoc !== undefined) s.origenDoc = String(s.origenDoc || '').slice(0, 80);
   });
   d.citas.forEach((c) => {
     c.vehiculoId = id(c.vehiculoId); c.fecha = fecha(c.fecha) || hoyISO();
@@ -1138,7 +1141,7 @@ function verDetalle(vid) {
             <span><button class="btn tiny ghost" data-act="editar-s" data-sid="${s.id}">Editar</button>
             <button class="btn tiny danger" data-act="borrar-s" data-sid="${s.id}">Borrar</button></span></div>
           <div class="servicio-aceite">${fotoAceiteHTML(s)}<div>
-          Próximo: ${fmtKm(s.proximoKm)} · Aceite: <strong>${esc(resumenAceite(s))}</strong>${s.filtro || s.sku ? ` · Filtro: ${esc(s.filtro)} ${s.sku ? '(SKU ' + esc(s.sku) + ')' : ''}` : ''}
+          Próximo: ${fmtKm(s.proximoKm)} · Aceite: <strong>${esc(resumenAceite(s))}</strong>${s.filtro || s.sku ? ` · Filtro: ${esc(s.filtro)} ${s.sku ? '(SKU ' + esc(s.sku) + ')' : ''}` : ''}${s.origenDoc ? ` · Desde ${esc(s.origenDoc)}` : ''}
           ${s.revisiones ? `<br><small>Revisiones: ${esc(s.revisiones)}</small>` : ''}
           ${s.recordatorioEnviado ? `<br><small>Recordatorio enviado el ${fmtFecha(s.recordatorioEnviado)}</small>` : ''}
           </div></div>
@@ -1237,6 +1240,115 @@ function editarServicio(sid) {
     await guardar(); toast('Servicio actualizado'); verDetalle(s.vehiculoId);
   };
 }
+
+// ===================== CAMBIO DE ACEITE DESDE PRESUPUESTOS, REPARACIONES Y NOTAS =====================
+// Si un documento incluye un cambio de aceite, al guardarlo se registra el servicio en la
+// pestaña Servicios (pidiendo el KM, obligatorio). Presupuesto, reparación y nota de entrega
+// de un mismo trabajo comparten un solo servicio: no se registra dos veces.
+const RE_CAMBIO_ACEITE = /cambio\s+de\s+aceite|aceite\s+(de\s+)?motor|servicio\s+de\s+aceite/i;
+const tieneCambioAceite = (items) => (items || []).some((it) => RE_CAMBIO_ACEITE.test(it?.desc || ''));
+
+// Ids de todos los documentos enlazados entre sí (presupuesto ↔ reparación ↔ notas de entrega)
+function idsDocsRelacionados(docId) {
+  const ids = new Set([docId].filter(Boolean));
+  for (let vuelta = 0; vuelta < 4; vuelta++) {
+    const antes = ids.size;
+    const unir = (...xs) => { if (xs.some((x) => x && ids.has(x))) xs.forEach((x) => x && ids.add(x)); };
+    (db.presupuestos || []).forEach((p) => unir(p.id, p.reparacionId));
+    (db.reparaciones || []).forEach((r) => unir(r.id, r.presupuestoId, r.reemplazaA));
+    (db.notas || []).forEach((n) => unir(n.id, n.origen?.id, n.origen?.reparacionId));
+    if (ids.size === antes) break;
+  }
+  return ids;
+}
+const servicioDeDocs = (ids) => db.servicios.find((s) => (s.docIds || []).some((x) => ids.has(x)));
+
+// Llamar después de guardar el documento. Devuelve una promesa que termina cuando el
+// servicio quedó registrado o el usuario eligió "Ahora no" (se volverá a pedir al guardar).
+async function asegurarCambioAceite({ docId, items, vehiculoId, etiqueta, fecha }) {
+  if (soloLectura() || !tieneCambioAceite(items)) return;
+  const ids = idsDocsRelacionados(docId);
+  const existente = servicioDeDocs(ids);
+  if (existente) {
+    if (!existente.docIds.includes(docId)) { existente.docIds.push(docId); await guardar(); }
+    return;
+  }
+  const v = vehiculoId && vehiculo(vehiculoId);
+  if (!v) {
+    // Se avisa una vez por documento en cada sesión (no en cada guardado)
+    if (asegurarCambioAceite.avisados.has(docId)) return;
+    asegurarCambioAceite.avisados.add(docId);
+    await avisar(`El ${etiqueta} incluye un cambio de aceite, pero no está asociado a un vehículo registrado. Asócialo a un vehículo registrado para que el servicio se registre solo en la pestaña Servicios.`, { titulo: 'Cambio de aceite sin registrar' });
+    return;
+  }
+  // Datos del aceite que se puedan deducir de las líneas (viscosidad y producto del catálogo)
+  const texto = (items || []).map((it) => it.desc || '').join(' ');
+  const visc = (texto.match(/\b(0|5|10|15|20|25)\s*W\s*-?\s*(\d{2})\b/i) || []);
+  const viscTxt = visc.length ? `${visc[1]}W-${visc[2]}` : '';
+  const ac = db.aceites.find((a) => norm(texto).includes(norm(a.marca)) && (!viscTxt || norm(a.viscosidad).replace(/\s/g, '') === norm(viscTxt)) && norm(texto).includes(norm(a.linea)))
+    || db.aceites.find((a) => norm(texto).includes(norm(a.marca)) && viscTxt && norm(a.viscosidad).replace(/\s/g, '') === norm(viscTxt));
+  const u = ultimoServicio(v.id);
+  let dlg = document.getElementById('modal-aceite-auto');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'modal-aceite-auto'; document.body.appendChild(dlg); }
+  dlg.innerHTML = `<form id="form-aceite-auto" novalidate>
+    <h3>Registrar cambio de aceite</h3>
+    <p class="hint">El ${esc(etiqueta)} incluye un cambio de aceite. Se registrará en <strong>Servicios</strong> para ${esc(etiquetaVehiculo(v))}.${u ? `<br>Último cambio: ${fmtFecha(u.fecha)} a ${fmtKm(u.km)}.` : ''}</p>
+    <div class="grid">
+      <label>Fecha *<input name="fecha" type="date" required value="${esc(fecha || hoyISO())}"></label>
+      <label>KM actual *<input name="km" class="km" inputmode="numeric" required autocomplete="off"></label>
+      <label>Próximo KM *<input name="proximoKm" class="km" inputmode="numeric" required autocomplete="off"></label>
+      <label>Filtro<input name="filtro" list="lista-filtros" value="${esc(u?.filtro || '')}"></label>
+      <label>SKU del filtro<input name="sku" class="upper" value="${esc(u?.sku || '')}"></label>
+    </div>
+    <h4 class="subtitulo">Aceite</h4>
+    <div id="aceite-auto"></div>
+    <p class="aviso-error" id="aceite-auto-error" role="alert" hidden></p>
+    <div class="actions" style="margin-top:12px">
+      <button type="button" class="btn ghost" data-aa="omitir">Ahora no</button>
+      <button class="btn primary">Registrar servicio</button>
+    </div>
+  </form>`;
+  const f = dlg.querySelector('form');
+  const aceiteEd = prepararAceite(dlg.querySelector('#aceite-auto'));
+  if (ac) aceiteEd.set({ aceiteId: ac.id, aceiteMarca: ac.marca, aceiteViscosidad: ac.viscosidad, aceiteTipo: ac.tipo });
+  else if (u) aceiteEd.set(u);
+  else if (viscTxt) aceiteEd.set({ aceiteViscosidad: viscTxt });
+  // El próximo KM se propone solo (KM + intervalo) mientras no se escriba a mano
+  let proxManual = false;
+  f.proximoKm.addEventListener('input', () => (proxManual = true));
+  f.km.addEventListener('input', () => {
+    const km = parseKm(f.km.value);
+    if (!proxManual) f.proximoKm.value = Number.isFinite(km) ? fmtNum(km + CONFIG.kmIntervalo) : '';
+  });
+  dlg.showModal();
+  f.km.focus();
+  return new Promise((resolve) => {
+    const terminar = () => { dlg.close(); resolve(); };
+    dlg.oncancel = (e) => { e.preventDefault(); terminar(); };
+    f.querySelector('[data-aa="omitir"]').onclick = terminar;
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const err = (t, campo) => { const p = f.querySelector('#aceite-auto-error'); p.textContent = t; p.hidden = false; campo?.focus(); };
+      const km = parseKm(f.km.value), proximoKm = parseKm(f.proximoKm.value);
+      if (!Number.isFinite(km)) return err('Escribe el KM actual del vehículo: es obligatorio para registrar el cambio de aceite.', f.km);
+      if (!Number.isFinite(proximoKm)) return err('Escribe el próximo KM.', f.proximoKm);
+      if (u && Number.isFinite(u.km) && km < u.km && !await confirmar(`El KM (${fmtKm(km)}) es menor que el del último cambio (${fmtKm(u.km)}). ¿Guardar de todas formas?`)) return;
+      if (proximoKm <= km && !await confirmar('El próximo KM es menor o igual al KM actual. ¿Guardar de todas formas?')) return;
+      const aceite = aceiteEd.leer();
+      if (!aceite.aceiteMarca || !aceite.aceiteViscosidad || !aceite.aceiteTipo) return err('Completa el aceite: elige un producto del catálogo o escribe marca, viscosidad y tipo.');
+      db.servicios.push({
+        id: uid(), vehiculoId: v.id, tipo: 'aceite', fecha: f.fecha.value || hoyISO(), km, proximoKm,
+        ...aceite, filtro: f.filtro.value.trim(), sku: f.sku.value.trim().toUpperCase(), revisiones: '',
+        recordatorioEnviado: null, docIds: [...ids], origenDoc: etiqueta.slice(0, 80), creado: new Date().toISOString(),
+      });
+      await guardar();
+      toast(`Cambio de aceite registrado en Servicios · ${v.placa}`);
+      terminar();
+    };
+  });
+}
+
+asegurarCambioAceite.avisados = new Set();
 
 // ===================== RECORDATORIOS =====================
 function candidatosRecordatorio() {

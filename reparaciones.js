@@ -452,6 +452,9 @@ async function guardarReparacion(silencioso = false) {
   repDirty = false;
   await guardar();
   if (!silencioso) toast(`${tipoRep(r)} ${numRep(r.numero)} guardada`);
+  if (typeof asegurarCambioAceite === 'function' && actual && actual.estado !== 'cancelado') {
+    await asegurarCambioAceite({ docId: actual.id, items: (actual.items || []).filter((it) => it.estado !== 'rechazado'), vehiculoId: actual.vehiculoId, etiqueta: `${tipoRep(actual).toLowerCase()} ${numRep(actual.numero)}`, fecha: actual.fecha });
+  }
   return true;
 }
 

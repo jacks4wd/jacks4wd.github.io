@@ -460,6 +460,9 @@ async function guardarNota(silencioso = false, leer = true) {
   notaDirty = false;
   await guardar();
   if (!silencioso) toast(`Nota ${numNota(n.numero)} guardada`);
+  if (typeof asegurarCambioAceite === 'function') {
+    await asegurarCambioAceite({ docId: copia.id, items: copia.items, vehiculoId: copia.vehiculoId, etiqueta: `nota de entrega ${numNota(copia.numero)}`, fecha: copia.fecha });
+  }
   return true;
 }
 

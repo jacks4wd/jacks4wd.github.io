@@ -379,7 +379,7 @@ function panelAprobacionHTML() {
         <tbody>${a.items.map((it, i) => `<tr data-ai="${i}" class="${it.aprobado ? 'si' : 'no'}">
           <td><input type="checkbox" data-aprob ${it.aprobado ? 'checked' : ''} aria-label="Aprobado"></td>
           <td class="aprob-cant"><input name="cant" inputmode="decimal" value="${fmtCant(it.cant)}"> <small>${esc(it.unidad)}</small></td>
-          <td><textarea name="desc" rows="1">${esc(it.desc)}</textarea></td>
+          <td><textarea name="desc" rows="1">${esc(it.desc)}</textarea>${it.nuevo ? '<span class="aprob-nuevo">Nuevo</span>' : ''}</td>
           <td class="num"><input name="precio" class="num" inputmode="decimal" value="${Number.isFinite(it.precio) ? r2(it.precio).toFixed(2) : ''}"></td>
           <td class="num aprob-total">${fmtUSD(lineaTotal(it))}</td>
         </tr>`).join('')}</tbody>
@@ -436,7 +436,13 @@ function pintarPanelEstado() {
   if (p.estado === 'aprobado' && p.aprobacion && !aprobEdit) {
     const ap = p.aprobacion.items.filter((it) => it.aprobado);
     const t = totalesPres({ items: ap });
-    resumen = `<div class="pres-aprob-resumen">
+    const nuevos = itemsSinAprobar(p);
+    const avisoNuevos = nuevos.length ? `<div class="aviso-cambios" role="status">
+        <strong>${nuevos.length === 1 ? 'Hay 1 línea nueva' : `Hay ${nuevos.length} líneas nuevas`} en el presupuesto que no ${nuevos.length === 1 ? 'está' : 'están'} en la ${p.reparacionId ? `reparación ${typeof numRep === 'function' ? numRep((db.reparaciones || []).find((r) => r.id === p.reparacionId)?.numero) : ''}` : 'aprobación'}:</strong>
+        ${esc(nuevos.map((it) => it.desc || it.sku).filter(Boolean).slice(0, 4).join(' · '))}${nuevos.length > 4 ? '…' : ''}
+        <div class="actions"><button type="button" class="btn small primary" data-pact="aprob-modificar">Agregar a la ${p.reparacionId ? 'reparación' : 'aprobación'}</button></div>
+      </div>` : '';
+    resumen = `${avisoNuevos}<div class="pres-aprob-resumen">
       <div>Aprobado el <strong>${fmtFecha(p.aprobacion.fecha)}</strong> · ${ap.length} de ${p.aprobacion.items.length} ítem(s) · Total aprobado <strong>$${fmtUSD(t.total)}</strong>${p.aprobacion.tecnico ? ` · Técnico: ${esc(p.aprobacion.tecnico)}` : ''}</div>
       <div class="actions" style="justify-content:flex-start;margin-top:8px">
         <button type="button" class="btn small wa" data-pact="informar-equipo">${p.aprobacion.equipoInformado ? 'Informar de nuevo al equipo' : 'Informar al equipo'}</button>
@@ -454,11 +460,35 @@ function pintarPanelEstado() {
   if (aprobEdit) { totalesAprobacion(); $$('.aprob-tabla textarea').forEach(autoAltura); }
 }
 
+// Líneas del presupuesto que no están en su aprobación (agregadas después de aprobarlo).
+// Se emparejan por descripción + SKU, luego solo descripción y luego solo SKU, para no
+// confundir una línea cuya descripción se ajustó al aprobar.
+function itemsSinAprobar(p) {
+  if (!p?.aprobacion) return [];
+  const ap = p.aprobacion.items || [];
+  const usados = new Set();
+  const d = (it) => norm(String(it.desc || '').trim());
+  const s = (it) => norm(String(it.sku || '').trim());
+  const criterios = [(a, it) => d(a) === d(it) && s(a) === s(it), (a, it) => d(a) && d(a) === d(it), (a, it) => s(a) && s(a) === s(it)];
+  let pendientes = itemsUsados(p);
+  criterios.forEach((igual) => {
+    pendientes = pendientes.filter((it) => {
+      const i = ap.findIndex((a, k) => !usados.has(k) && igual(a, it));
+      if (i >= 0) { usados.add(i); return false; }
+      return true;
+    });
+  });
+  return pendientes;
+}
+
 function iniciarAprobacion() {
   const p = presEdit;
   const rev = p.revisionId && db.revisiones?.find((r) => r.id === p.revisionId);
-  if (p.aprobacion) aprobEdit = JSON.parse(JSON.stringify(p.aprobacion));
-  else aprobEdit = { tecnico: rev?.tecnico || '', items: itemsUsados(p).map((it) => ({ cant: it.cant, unidad: it.unidad, desc: it.desc, sku: it.sku, precio: Number.isFinite(it.precio) ? it.precio : 0, aprobado: false })) };
+  if (p.aprobacion) {
+    aprobEdit = JSON.parse(JSON.stringify(p.aprobacion));
+    // Las líneas agregadas al presupuesto después de aprobarlo entran sin marcar y señaladas
+    itemsSinAprobar(p).forEach((it) => aprobEdit.items.push({ cant: it.cant, unidad: it.unidad, desc: it.desc, sku: it.sku, precio: Number.isFinite(it.precio) ? it.precio : 0, aprobado: false, nuevo: true }));
+  } else aprobEdit = { tecnico: rev?.tecnico || '', items: itemsUsados(p).map((it) => ({ cant: it.cant, unidad: it.unidad, desc: it.desc, sku: it.sku, precio: Number.isFinite(it.precio) ? it.precio : 0, aprobado: false })) };
   pintarPanelEstado();
   $('#pres-estado-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -477,7 +507,7 @@ async function confirmarAprobacion() {
   if (!aprobEdit.tecnico) { alert('Selecciona el técnico asignado a la reparación.'); $('#aprob-tecnico').focus(); return; }
   const p = presEdit;
   p.estado = 'aprobado';
-  p.aprobacion = { ...aprobEdit, fecha: aprobEdit.fecha || hoyISO() };
+  p.aprobacion = { ...aprobEdit, items: aprobEdit.items.map(({ nuevo, ...it }) => it), fecha: aprobEdit.fecha || hoyISO() };
   const rep = crearOActualizarReparacion(p);
   p.reparacionId = rep.id;
   aprobEdit = null;
@@ -559,6 +589,9 @@ async function guardarPresupuesto(silencioso = false) {
   await guardar();
   pintarEditor();
   if (!silencioso) toast(`Presupuesto ${numPres(p.numero)} guardado`);
+  if (typeof asegurarCambioAceite === 'function') {
+    await asegurarCambioAceite({ docId: p.id, items: itemsUsados(p), vehiculoId: p.vehiculoId, etiqueta: `presupuesto ${numPres(p.numero)}`, fecha: p.fecha });
+  }
   return true;
 }
 
