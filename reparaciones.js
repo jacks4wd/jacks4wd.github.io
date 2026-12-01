@@ -242,6 +242,10 @@ function pintarEditorRep() {
       ${repNueva || cerrada ? '' : '<button class="btn danger" data-rep="borrar">Eliminar</button>'}
       ${!repNueva && cerrada && !soloLectura() && vigente(r) ? '<button class="btn ghost" data-rep="corregir" title="Crear una nueva versión con el mismo número">✎ Corregir (nueva versión)</button>' : ''}
       ${repNueva ? '' : '<button class="btn ghost" data-rep="pdf">⬇ PDF</button>'}
+      ${!repNueva && r.estado !== 'cancelado' && vigente(r) && typeof enviarANotaEntrega === 'function' ? (() => {
+        const ya = notasDeTrabajo('reparacion', r);
+        return `<button class="btn ghost solo-admin" data-rep="nota-entrega" title="Crear la nota de entrega con los ítems aprobados de esta reparación">${ya.length ? `Nota de entrega ${numNota(Math.max(...ya.map((n) => n.numero || 0)))}` : 'Crear nota de entrega'}</button>`;
+      })() : ''}
       ${!repNueva && !soloLectura() && vigente(r) ? `<button class="btn wa" data-rep="informar-equipo" title="Enviar al grupo del equipo los trabajos aprobados">${equipoInformadoRep(r) ? '✓ Equipo informado' : 'Informar al equipo'}</button>` : ''}
       ${!repNueva && !soloLectura() ? '<button class="btn ghost" data-rep="enlace" title="Enlace personal para que el cliente vea el historial de su vehículo">Enlace / QR</button>' : ''}
       <button class="btn primary" data-rep="guardar">Guardar</button>
@@ -582,6 +586,11 @@ function initReparaciones() {
         const c = $$('#rep-items-edit [data-it="cant"]').at(-1);
         if (c) { c.value = ''; c.focus(); }
         toast('Escribe cuántos litros lleva');
+        break;
+      }
+      case 'nota-entrega': {
+        if (repDirty && !(await guardarReparacion(true))) break;
+        enviarANotaEntrega('reparacion', db.reparaciones.find((x) => x.id === repEdit.id));
         break;
       }
       case 'quitar-item': leerEditorRep(); repEdit.items.splice(Number(b.closest('tr').dataset.ri), 1); repDirty = true; pintarEditorRep(); break;

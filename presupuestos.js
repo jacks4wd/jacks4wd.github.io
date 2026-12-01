@@ -275,6 +275,10 @@ function pintarEditor() {
       <span class="spacer"></span>
       ${presNuevo ? '' : '<button class="btn ghost" data-pact="duplicar">Duplicar</button><button class="btn danger" data-pact="borrar">Eliminar</button>'}
       <button class="btn ghost" data-pact="pdf">⬇ PDF</button>
+      ${presNuevo || p.estado === 'rechazado' || typeof enviarANotaEntrega !== 'function' ? '' : (() => {
+        const ya = notasDeTrabajo('presupuesto', p);
+        return `<button class="btn ghost solo-admin" data-pact="nota-entrega" title="Crear la nota de entrega con los ítems de este presupuesto">${ya.length ? `Nota de entrega ${numNota(Math.max(...ya.map((n) => n.numero || 0)))}` : 'Crear nota de entrega'}</button>`;
+      })()}
       ${presNuevo ? '' : '<button class="btn ghost solo-admin" data-pact="enlace" title="Enlace personal para que el cliente vea el historial de su vehículo">Enlace / QR</button>'}
       <button class="btn wa" data-pact="wa">WhatsApp</button>
       <button class="btn primary" data-pact="guardar">Guardar</button>
@@ -901,6 +905,9 @@ function initPresupuestos() {
         if (await guardarPresupuesto()) volverALista();
         break;
       case 'pdf': if (await guardarPresupuesto(true)) exportarPDF(presEdit); break;
+      case 'nota-entrega':
+        if (await guardarPresupuesto(true)) enviarANotaEntrega('presupuesto', db.presupuestos.find((x) => x.id === presEdit.id));
+        break;
       case 'wa': if (await guardarPresupuesto(true)) enviarWhatsApp(presEdit); break;
       case 'duplicar': {
         if (!(await confirmarSalida())) break;

@@ -128,6 +128,7 @@ function normalizarNotas(d, { id, fecha, num, lista }) {
     n.notas = txt(n.notas, 3000);
     n.fechaCierre = fecha(n.fechaCierre);
     n.cerradoEn = txt(n.cerradoEn, 40);
+    if (n.numAnotado !== undefined) { n.numAnotado = Math.max(0, Math.floor(num(n.numAnotado) || 0)); if (!n.numAnotado) delete n.numAnotado; }
     n.creado = txt(n.creado, 40);
     if (n.origen && typeof n.origen === 'object' && ['reparacion', 'presupuesto'].includes(n.origen.tipo)) {
       n.origen = { tipo: n.origen.tipo, id: id(n.origen.id), numero: Math.max(0, Math.floor(num(n.origen.numero) || 0)), reparacionId: id(n.origen.reparacionId) };
@@ -509,6 +510,7 @@ async function guardarNota(silencioso = false, leer = true) {
   const err = validarNota(n); if (err) { await avisar(err); return false; }
   n.items = itemsNota(n);
   n.actualizado = new Date().toISOString();
+  anotarEnReparacion(n); // el N° de la nota queda en el campo "Nota de entrega" de su reparación
   const i = db.notas.findIndex((x) => x.id === n.id);
   const copia = clonarNota(n);
   if (i >= 0) db.notas[i] = copia; else db.notas.push(copia);
@@ -698,15 +700,49 @@ async function cerrarNota() {
   };
 }
 
-// Coloca el N° de esta nota en la reparación de origen si todavía no tenía uno
+// Coloca el N° de esta nota en el campo "Nota de entrega" de la reparación de origen.
+// Solo si está vacío o tiene el número que esta misma nota anotó antes (si se cambió el N°
+// de la nota, se actualiza); un número escrito a mano en la reparación no se pisa.
 function anotarEnReparacion(n) {
-  const rid = n.origen?.reparacionId; if (!rid) return;
-  const r = (db.reparaciones || []).find((x) => x.id === rid);
-  if (!r || (r.notaEntrega || '').trim()) return;
-  if (typeof repEdit !== 'undefined' && repEdit && repEdit.id === rid) return; // está abierta en pantalla
-  r.notaEntrega = String(n.numero);
+  const rid = n.origen?.reparacionId; if (!rid || !(n.numero > 0)) return false;
+  const r = (db.reparaciones || []).find((x) => x.id === rid); if (!r) return false;
+  const actual = String(r.notaEntrega || '').trim();
+  const nuevo = String(n.numero);
+  if (actual === nuevo) { n.numAnotado = n.numero; return false; }
+  if (actual && actual !== String(n.numAnotado || '')) return false;
+  r.notaEntrega = nuevo;
   r.actualizado = new Date().toISOString();
+  n.numAnotado = n.numero;
+  // Si la reparación está abierta en pantalla, se actualiza también ahí
+  if (typeof repEdit !== 'undefined' && repEdit && repEdit.id === rid) {
+    repEdit.notaEntrega = nuevo;
+    const inp = document.getElementById('rep-nota-entrega'); if (inp) inp.value = nuevo;
+  }
+  return true;
 }
+
+// Desde un presupuesto o una reparación: abre en "Notas de entrega" una nota nueva con sus
+// ítems, o la nota que ya tenga ese trabajo.
+async function enviarANotaEntrega(tipo, doc) {
+  if (!doc) return;
+  const esRep = tipo === 'reparacion';
+  const ya = notasDeTrabajo(tipo, doc);
+  let existente = null;
+  if (ya.length) {
+    const ult = ya.sort((a, b) => (b.numero || 0) - (a.numero || 0))[0];
+    const crear = await confirmar(`Este trabajo ya tiene la nota de entrega ${ya.map((n) => numNota(n.numero)).join(', ')}. ¿Abrirla o crear otra nota?`, { titulo: 'Nota de entrega', si: 'Crear otra', no: `Abrir ${numNota(ult.numero)}` });
+    if (!crear) existente = ult;
+  }
+  if (notaDirty && notaEdit && !await confirmarSinGuardar()) return;
+  notaDirty = false; notaEdit = null;
+  $('.tab[data-tab="notas"]').click();
+  if (existente) { notaEdit = clonarNota(existente); notaDirty = false; pintarEditorNota(); window.scrollTo(0, 0); return; }
+  if (esRep) notaDesdeReparacion(doc); else notaDesdePresupuesto(doc);
+  toast(`Nota de entrega creada desde ${esRep ? 'la reparación ' + numRep(doc.numero) : 'el presupuesto ' + numPres(doc.numero)}. Completa costos y precios y guárdala.`);
+}
+// Notas de entrega de un trabajo (sin repetir): las de la reparación, o las del presupuesto y su reparación
+const notasDeTrabajo = (tipo, doc) => [...new Map((tipo === 'reparacion' ? notasDeOrigen('reparacion', doc.id)
+  : [...notasDeOrigen('presupuesto', doc.id), ...(doc.reparacionId ? notasDeOrigen('reparacion', doc.reparacionId) : [])]).map((n) => [n.id, n])).values()];
 
 async function reabrirNota() {
   const n = notaEdit;
