@@ -90,7 +90,10 @@ function resumenMes(mes) {
       x.notas++; x.mo += t.mo; x.comision += t.comision;
       x.lista.push({ id: n.id, numero: n.numero, fecha: n.fecha, cliente: n.cliente, vehiculo: n.vehiculo, mo: t.mo, comision: t.comision });
     }
-    (n.pagos || []).forEach((p) => (r.metodos[p.metodo] = (r.metodos[p.metodo] || 0) + p.monto));
+    (n.pagos || []).forEach((p) => {
+      r.metodos[p.metodo] = (r.metodos[p.metodo] || 0) + p.monto;
+      if (p.montoBs > 0) (r.metodosBs || (r.metodosBs = {}))[p.metodo] = ((r.metodosBs || {})[p.metodo] || 0) + p.montoBs;
+    });
   });
   ['total', 'costo', 'ganancia', 'mo', 'comision'].forEach((k) => (r[k] = r2(r[k])));
   Object.values(r.tecnicos).forEach((x) => { x.mo = r2(x.mo); x.comision = r2(x.comision); });
@@ -98,14 +101,26 @@ function resumenMes(mes) {
 }
 
 // Movimientos de una cuenta en orden (ingresos por notas cerradas y retiros) con saldo acumulado
+// Las cuentas en bolívares llevan su saldo en Bs (lo que entra y sale en Bs); las demás en USD.
+// Un movimiento en Bs sin monto en Bs (registrado antes de existir este dato) queda "sin Bs":
+// se muestra con su valor en USD para completarlo y no suma al saldo hasta entonces.
+const monedaCuenta = (cuenta) => (esMetodoBs(cuenta) ? 'Bs' : 'USD');
+const fmtMontoCuenta = (cuenta, x) => (esMetodoBs(cuenta) ? `${fmtBs(x)} Bs` : `${fmtUSD(x)} USD`);
 function movimientosCuenta(cuenta) {
+  const enBs = esMetodoBs(cuenta);
   const movs = [];
-  (db.notas || []).filter((n) => n.estado === 'cerrada').forEach((n) => (n.pagos || []).forEach((p) => {
+  (db.notas || []).filter((n) => n.estado === 'cerrada').forEach((n) => (n.pagos || []).forEach((p, pi) => {
     if (p.metodo !== cuenta) return;
-    movs.push({ tipo: 'ingreso', fecha: n.fechaCierre || n.fecha, orden: n.cerradoEn || n.fechaCierre || '', monto: r2(p.monto), texto: `Nota de entrega ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}${detalleBs(p)}`, vehiculo: n.vehiculo || '', ref: p.ref || '', notaId: n.id });
+    const sinBs = enBs && !(p.montoBs > 0);
+    movs.push({
+      tipo: 'ingreso', fecha: n.fechaCierre || n.fecha, orden: n.cerradoEn || n.fechaCierre || '',
+      monto: enBs ? (sinBs ? 0 : r2(p.montoBs)) : r2(p.monto), usd: r2(p.monto), tasa: p.tasa, sinBs,
+      texto: `Nota de entrega ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}`, vehiculo: n.vehiculo || '', ref: p.ref || '', notaId: n.id, pagoIdx: pi,
+    });
   }));
   (db.movimientos || []).filter((m) => m.tipo === 'retiro' && m.cuenta === cuenta).forEach((m) => {
-    movs.push({ tipo: 'retiro', fecha: m.fecha, orden: m.creado || '', monto: -r2(m.monto), texto: m.motivo || 'Retiro', por: m.por || '', id: m.id });
+    const sinBs = enBs && !(m.montoBs > 0);
+    movs.push({ tipo: 'retiro', fecha: m.fecha, orden: m.creado || '', monto: enBs ? (sinBs ? 0 : -r2(m.montoBs)) : -r2(m.monto), usd: -r2(m.monto), sinBs, texto: m.motivo || 'Retiro', por: m.por || '', id: m.id });
   });
   // Por fecha; el mismo día, primero los ingresos y luego los retiros
   movs.sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.tipo === b.tipo ? 0 : a.tipo === 'ingreso' ? -1 : 1) || String(a.orden).localeCompare(String(b.orden)));
@@ -114,6 +129,34 @@ function movimientosCuenta(cuenta) {
   return movs;
 }
 const saldoCuenta = (cuenta) => movimientosCuenta(cuenta).at(-1)?.saldo || 0;
+const pendientesBs = (cuenta) => (esMetodoBs(cuenta) ? movimientosCuenta(cuenta).filter((m) => m.sinBs).length : 0);
+
+// Completar el monto en Bs de un pago o retiro antiguo de una cuenta en bolívares
+async function completarBs(mov) {
+  const usd = Math.abs(mov.usd || 0);
+  const v = await pedirDato({
+    titulo: 'Monto en bolívares',
+    texto: `${mov.tipo === 'ingreso' ? 'Pago' : 'Retiro'} del ${fmtFecha(mov.fecha)} registrado en ${fmtUSD(usd)} USD. Escribe cuántos Bs fueron realmente (o la tasa usada, ej. 929,84, y se calcula).`,
+    etiqueta: 'Monto en Bs o tasa', placeholder: 'Ej: 116.230,00', boton: 'Guardar',
+  });
+  if (v == null) return;
+  let bs = parseBs(v);
+  if (!(bs > 0)) { await avisar('Escribe un monto válido en Bs.'); return; }
+  // Un número pequeño se toma como tasa (Bs por USD)
+  if (usd > 0 && bs < usd * 20) {
+    const esTasa = await confirmar(`¿${fmtBs(bs)} es la tasa? Se registrarán ${fmtBs(r2(bs * usd))} Bs.`, { si: 'Sí, es la tasa', no: `No, son ${fmtBs(bs)} Bs` });
+    if (esTasa) bs = r2(bs * usd);
+  }
+  if (mov.tipo === 'ingreso') {
+    const n = db.notas.find((x) => x.id === mov.notaId); const p = n?.pagos?.[mov.pagoIdx]; if (!p) return;
+    p.montoBs = r2(bs); p.tasa = usd > 0 ? Math.round((bs / usd) * 10000) / 10000 : p.tasa;
+  } else {
+    const m = db.movimientos.find((x) => x.id === mov.id); if (!m) return;
+    m.montoBs = r2(bs);
+  }
+  await guardar(); pintarAdmin();
+  toast(`Monto en Bs guardado: ${fmtBs(bs)} Bs`);
+}
 
 // ===================== VALIDACIÓN DE DATOS (se llama desde normalizarDatos) =====================
 function normalizarNotas(d, { id, fecha, num, lista }) {
@@ -149,10 +192,14 @@ function normalizarNotas(d, { id, fecha, num, lista }) {
     if (!n.pagosPrevios.length) delete n.pagosPrevios;
     return n;
   });
-  d.movimientos = lista(d.movimientos).filter((m) => m.tipo === 'retiro' && metodos.includes(m.cuenta)).map((m) => ({
-    id: m.id, tipo: 'retiro', cuenta: m.cuenta, monto: r2(Math.max(0, num(m.monto) ?? 0)),
-    fecha: fecha(m.fecha) || hoyISO(), motivo: txt(m.motivo, 300), creado: txt(m.creado, 40), por: txt(m.por, 100),
-  }));
+  d.movimientos = lista(d.movimientos).filter((m) => m.tipo === 'retiro' && metodos.includes(m.cuenta)).map((m) => {
+    const x = {
+      id: m.id, tipo: 'retiro', cuenta: m.cuenta, monto: r2(Math.max(0, num(m.monto) ?? 0)),
+      fecha: fecha(m.fecha) || hoyISO(), motivo: txt(m.motivo, 300), creado: txt(m.creado, 40), por: txt(m.por, 100),
+    };
+    const bs = num(m.montoBs); if (esMetodoBs(m.cuenta) && bs > 0) x.montoBs = r2(bs); // retiro en bolívares
+    return x;
+  });
 }
 
 // Los JSON guardan NaN como null; para la interfaz se usa NaN = "vacío"
@@ -828,15 +875,15 @@ const ICONOS_ADM = {
   persona: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
 };
 const iconoAdm = (k) => `<span class="tj-icono"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONOS_ADM[k]}</svg></span>`;
-const montoTj = (x) => `<span class="tj-monto ${x < 0 ? 'neg' : ''}">${x < 0 ? '-' : ''}$${fmtUSD(Math.abs(x))}</span>`;
+const montoTj = (x, moneda = 'USD') => `<span class="tj-monto ${x < 0 ? 'neg' : ''}">${x < 0 ? '-' : ''}${moneda === 'Bs' ? `${fmtBs(Math.abs(x))} <small>Bs</small>` : '$' + fmtUSD(Math.abs(x))}</span>`;
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 
 // Tarjeta al estilo del sistema anterior: ícono + título, monto grande y pie gris con detalle
-function tarjetaHTML({ icono, titulo, monto, sub = '', pie = '', pieTitulo = '', clase = '', attrs = '' }) {
+function tarjetaHTML({ icono, titulo, monto, moneda = 'USD', sub = '', pie = '', pieTitulo = '', clase = '', attrs = '' }) {
   return `<div class="tj ${clase}" ${attrs}>
     <div class="tj-cuerpo">
       <div class="tj-titulo">${iconoAdm(icono)}<span>${esc(titulo)}</span></div>
-      ${montoTj(monto)}
+      ${montoTj(monto, moneda)}
       ${sub ? `<div class="tj-sub">${sub}</div>` : ''}
     </div>
     ${pie ? `<div class="tj-pie">${pieTitulo ? `<span class="tj-pie-t">${esc(pieTitulo)}</span>` : ''}<div class="tj-chips">${pie}</div></div>` : ''}
@@ -930,12 +977,15 @@ function tecnicoDetalleHTML(nombre) {
 }
 
 function tarjetasCuentasHTML(r = resumenMes(hoyISO().slice(0, 7))) {
-  return `<div class="tarjetas">${METODOS_PAGO.map((m) => tarjetaHTML({
-    icono: 'banco', titulo: m.n, monto: saldoCuenta(m.id), clase: 'tj-cuenta', attrs: `data-cuenta="${m.id}" role="button" tabindex="0"`,
-    sub: 'Total disponible',
-    pieTitulo: `Cobrado en ${nombreMes(admMes).split(' ')[0].toLowerCase()}:`,
-    pie: `<span class="tj-chip">$${fmtUSD(r.metodos[m.id] || 0)}</span><button type="button" class="tj-chip tj-accion" data-adm="retirar" data-cuenta="${m.id}">Retirar saldo</button>`,
-  })).join('')}</div>`;
+  return `<div class="tarjetas">${METODOS_PAGO.map((m) => {
+    const enBs = esMetodoBs(m.id); const pend = pendientesBs(m.id);
+    return tarjetaHTML({
+      icono: 'banco', titulo: m.n, monto: saldoCuenta(m.id), moneda: monedaCuenta(m.id), clase: 'tj-cuenta', attrs: `data-cuenta="${m.id}" role="button" tabindex="0"`,
+      sub: `Total disponible${pend ? ` · <span class="aviso-bs">${pend} movimiento(s) sin monto en Bs</span>` : ''}`,
+      pieTitulo: `Cobrado en ${nombreMes(admMes).split(' ')[0].toLowerCase()}:`,
+      pie: `<span class="tj-chip">${enBs ? `${fmtBs(r.metodosBs?.[m.id] || 0)} Bs` : `$${fmtUSD(r.metodos[m.id] || 0)}`}</span><button type="button" class="tj-chip tj-accion" data-adm="retirar" data-cuenta="${m.id}">Retirar saldo</button>`,
+    });
+  }).join('')}</div>`;
 }
 
 function cuentasHTML() {
@@ -949,22 +999,28 @@ function cuentasHTML() {
 function detalleCuentaHTML(cuenta) {
   const movs = movimientosCuenta(cuenta);
   const s = movs.at(-1)?.saldo || 0;
+  const enBs = esMetodoBs(cuenta);
+  const f = (x) => (enBs ? fmtBs(x) : fmtUSD(x));
+  const pend = movs.filter((m) => m.sinBs).length;
   return `<div class="card">
     <div class="form-head">
-      <div><h2>${esc(nombreMetodo(cuenta))}</h2><p class="hint" style="margin:0">Saldo actual: <strong class="${s < 0 ? 'neg' : ''}">${fmtUSD(s)} USD</strong></p></div>
+      <div><h2>${esc(nombreMetodo(cuenta))}</h2><p class="hint" style="margin:0">Saldo actual: <strong class="${s < 0 ? 'neg' : ''}">${fmtMontoCuenta(cuenta, s)}</strong></p></div>
       <div class="nota-nuevas">
         <button type="button" class="btn primary" data-adm="retirar" data-cuenta="${cuenta}">Retirar saldo</button>
         <button type="button" class="btn small ghost" data-adm="cuentas">← Todas las cuentas</button>
       </div>
     </div>
+    ${pend ? `<div class="aviso-cambios" role="status"><strong>${pend} movimiento(s) sin monto en Bs.</strong> Se registraron solo en USD antes de que la app guardara los bolívares, así que no suman al saldo. Pulsa «Completar Bs» en cada uno.</div>` : ''}
     <div class="table-wrap"><table>
-      <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Ingreso</th><th class="num">Retiro</th><th class="num">Saldo</th><th></th></tr></thead>
-      <tbody>${movs.map((m) => `<tr>
+      <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Ingreso ${monedaCuenta(cuenta)}</th><th class="num">Retiro ${monedaCuenta(cuenta)}</th><th class="num">Saldo ${monedaCuenta(cuenta)}</th><th></th></tr></thead>
+      <tbody>${movs.map((m, i) => `<tr>
         <td>${fmtFecha(m.fecha)}</td>
-        <td>${m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${m.vehiculo ? `<br><small class="hint"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5Z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/></svg> ${esc(m.vehiculo)}</small>` : ''}${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
-        <td class="num pos">${m.monto > 0 ? fmtUSD(m.monto) : ''}</td>
-        <td class="num neg">${m.monto < 0 ? fmtUSD(-m.monto) : ''}</td>
-        <td class="num"><strong>${fmtUSD(m.saldo)}</strong></td>
+        <td>${m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${enBs && !m.sinBs ? `<br><small class="hint">${fmtUSD(m.usd)} USD a ${fmtBs(m.tasa)}</small>` : ''}${m.vehiculo ? `<br><small class="hint"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5Z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/></svg> ${esc(m.vehiculo)}</small>` : ''}${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
+        ${m.sinBs
+          ? `<td class="num" colspan="2"><span class="aviso-bs">${fmtUSD(Math.abs(m.usd))} USD · sin monto en Bs</span><br><button type="button" class="btn tiny ghost" data-adm="completar-bs" data-mi="${i}">Completar Bs</button></td>`
+          : `<td class="num pos">${m.monto > 0 ? f(m.monto) : ''}</td>
+        <td class="num neg">${m.monto < 0 ? f(-m.monto) : ''}</td>`}
+        <td class="num"><strong>${f(m.saldo)}</strong></td>
         <td>${m.tipo === 'retiro' ? `<button type="button" class="btn tiny ghost" data-adm="borrar-retiro" data-mid="${m.id}" title="Eliminar retiro">✕</button>` : ''}</td>
       </tr>`).join('')}</tbody>
     </table></div>
@@ -974,13 +1030,14 @@ function detalleCuentaHTML(cuenta) {
 
 function formRetiro(cuenta) {
   const saldo = saldoCuenta(cuenta);
+  const enBs = esMetodoBs(cuenta);
   abrirModal(`
     <h3>Retirar saldo · ${esc(nombreMetodo(cuenta))}</h3>
-    <p>Saldo disponible: <strong>${fmtUSD(saldo)} USD</strong></p>
+    <p>Saldo disponible: <strong>${fmtMontoCuenta(cuenta, saldo)}</strong></p>
     <p class="hint">El retiro baja el saldo de esta cuenta. No cambia las ganancias del resumen.</p>
     <form id="form-retiro">
       <div class="grid">
-        <label>Monto USD *<input name="monto" inputmode="decimal" required placeholder="0.00"></label>
+        <label>Monto ${enBs ? 'Bs' : 'USD'} *<input name="monto" inputmode="decimal" required placeholder="${enBs ? 'Ej: 50.000,00' : '0.00'}"></label>
         <label>Fecha<input name="fecha" type="date" value="${hoyISO()}" required></label>
       </div>
       <label class="full">Motivo<input name="motivo" placeholder="Ej: pago a proveedor, retiro personal…"></label>
@@ -990,13 +1047,16 @@ function formRetiro(cuenta) {
   setTimeout(() => $('#form-retiro [name="monto"]').focus(), 30);
   $('#form-retiro').onsubmit = async (e) => {
     e.preventDefault();
-    const f = e.target; const monto = r2(parseDec(f.monto.value));
+    const f = e.target; const monto = r2(enBs ? parseBs(f.monto.value) : parseDec(f.monto.value));
     if (!(monto > 0)) { $('#retiro-msg').textContent = 'Escribe un monto mayor que 0.'; return; }
-    if (monto > saldo + 0.001) { $('#retiro-msg').textContent = `El monto supera el saldo disponible (${fmtUSD(saldo)} USD).`; return; }
-    db.movimientos.push({ id: uid(), tipo: 'retiro', cuenta, monto, fecha: f.fecha.value || hoyISO(), motivo: f.motivo.value.trim(), creado: new Date().toISOString(), por: quienSoy() });
+    if (monto > saldo + 0.001) { $('#retiro-msg').textContent = `El monto supera el saldo disponible (${fmtMontoCuenta(cuenta, saldo)}).`; return; }
+    // En cuentas en Bs el retiro se guarda en Bs (montoBs); "monto" (USD) queda en 0
+    const mov = { id: uid(), tipo: 'retiro', cuenta, monto: enBs ? 0 : monto, fecha: f.fecha.value || hoyISO(), motivo: f.motivo.value.trim(), creado: new Date().toISOString(), por: quienSoy() };
+    if (enBs) mov.montoBs = monto;
+    db.movimientos.push(mov);
     cerrarModal();
     await guardar();
-    toast(`Retiro de ${fmtUSD(monto)} USD registrado en ${nombreMetodo(cuenta)}`);
+    toast(`Retiro de ${fmtMontoCuenta(cuenta, monto)} registrado en ${nombreMetodo(cuenta)}`);
   };
 }
 
@@ -1091,9 +1151,11 @@ function initNotas() {
       $('.tab[data-tab="notas"]').click();
       notaEdit = clonarNota(n); notaDirty = false; pintarEditorNota();
     }
+    if (a === 'completar-bs') { const mov = movimientosCuenta(admCuenta)[Number(b.dataset.mi)]; if (mov) completarBs(mov); return; }
     if (a === 'borrar-retiro') {
       const m = db.movimientos.find((x) => x.id === b.dataset.mid); if (!m) return;
-      if (!await confirmar(`¿Eliminar el retiro de ${fmtUSD(m.monto)} USD del ${fmtFecha(m.fecha)}? El saldo de la cuenta vuelve a subir.`)) return;
+      const montoTxt = esMetodoBs(m.cuenta) && m.montoBs > 0 ? fmtMontoCuenta(m.cuenta, m.montoBs) : `${fmtUSD(m.monto)} USD`;
+      if (!await confirmar(`¿Eliminar el retiro de ${montoTxt} del ${fmtFecha(m.fecha)}? El saldo de la cuenta vuelve a subir.`)) return;
       db.movimientos = db.movimientos.filter((x) => x.id !== m.id);
       await guardar();
       toast('Retiro eliminado');
