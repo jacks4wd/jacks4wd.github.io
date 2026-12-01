@@ -1348,6 +1348,19 @@ async function asegurarCambioAceite({ docId, items, vehiculoId, etiqueta, fecha 
     await avisar(`El ${etiqueta} incluye un cambio de aceite, pero no está asociado a un vehículo registrado. Asócialo a un vehículo registrado para que el servicio se registre solo en la pestaña Servicios.`, { titulo: 'Cambio de aceite sin registrar' });
     return;
   }
+  // ¿Ya se registró a mano (pestaña Servicios) el cambio de aceite de este trabajo? Se busca un
+  // servicio del mismo vehículo, sin documento asociado, desde 3 días antes del documento más
+  // antiguo del trabajo. Si existe, se vincula y no se pregunta de nuevo (así no se duplica).
+  const fechasTrabajo = docsTodos().filter((d) => ids.has(d.id)).map((d) => d.fecha).concat(fecha || hoyISO()).filter(Boolean).sort();
+  const desde = sumarDias(fechasTrabajo[0] || hoyISO(), -3);
+  const previo = serviciosDe(v.id).find((s) => !(s.docIds || []).length && s.fecha >= desde);
+  if (previo) {
+    previo.docIds = [...ids];
+    previo.origenDoc = previo.origenDoc || etiqueta.slice(0, 80);
+    await guardar();
+    toast(`Vinculado al cambio de aceite ya registrado el ${fmtFecha(previo.fecha)} a ${fmtKm(previo.km)}`);
+    return;
+  }
   // Datos del aceite que se puedan deducir de las líneas (viscosidad y producto del catálogo)
   const lineasAceite = (items || []).filter(esLineaAceite);
   const texto = lineasAceite.map((it) => it.desc || '').join(' ');
@@ -1409,6 +1422,16 @@ async function asegurarCambioAceite({ docId, items, vehiculoId, etiqueta, fecha 
       const km = parseKm(f.km.value), proximoKm = parseKm(f.proximoKm.value);
       if (!Number.isFinite(km)) return err('Escribe el KM actual del vehículo: es obligatorio para registrar el cambio de aceite.', f.km);
       if (!Number.isFinite(proximoKm)) return err('Escribe el próximo KM.', f.proximoKm);
+      // Mismo vehículo y mismo KM ya registrado: es el mismo cambio de aceite, se vincula
+      const mismo = serviciosDe(v.id).find((s) => s.km === km);
+      if (mismo) {
+        if (!await confirmar(`Ya hay un cambio de aceite de este vehículo a ${fmtKm(km)} (registrado el ${fmtFecha(mismo.fecha)}). ¿Vincular este documento a ese servicio en lugar de crear otro?`, { si: 'Vincular', no: 'Volver' })) return;
+        mismo.docIds = [...new Set([...(mismo.docIds || []), ...ids])];
+        await guardar();
+        toast(`Vinculado al cambio de aceite del ${fmtFecha(mismo.fecha)}`);
+        terminar();
+        return;
+      }
       if (u && Number.isFinite(u.km) && km < u.km && !await confirmar(`El KM (${fmtKm(km)}) es menor que el del último cambio (${fmtKm(u.km)}). ¿Guardar de todas formas?`)) return;
       if (proximoKm <= km && !await confirmar('El próximo KM es menor o igual al KM actual. ¿Guardar de todas formas?')) return;
       const aceite = aceiteEd.leer();

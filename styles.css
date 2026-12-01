@@ -887,6 +887,11 @@ body.rol-taller .solo-admin { display: none !important; }
 .aviso-nota { color: var(--warn); font-weight: 600; }
 .pago-fila { display: grid; grid-template-columns: minmax(160px, 1.3fr) minmax(90px, .7fr) minmax(120px, 1fr) auto; gap: 6px; margin-bottom: 6px; align-items: center; }
 .pago-fila input, .pago-fila select { margin: 0; }
+/* Pago en bolívares: monto en Bs y tasa debajo de la fila */
+.pago-fila.con-bs { padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-alt); }
+.pago-bs { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: end; }
+.pago-bs label { display: flex; flex-direction: column; gap: 2px; font-size: .82rem; color: var(--muted); margin: 0; }
+.pago-bs input { margin: 0; }
 .pagos-estado { font-weight: 600; margin: 10px 0 0; }
 .pagos-estado.ok { color: var(--ok); }
 .pagos-estado.mal { color: var(--bad); }
@@ -909,6 +914,8 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
 @media (max-width: 600px) {
   .pago-fila { grid-template-columns: 1fr 1fr; }
   .pago-fila [data-pg="ref"] { grid-column: 1 / -1; }
+  .pago-bs { grid-template-columns: 1fr 1fr; }
+  .pago-bs [data-pg="bcv"] { grid-column: 1 / -1; }
 }
 
 /* Tarjetas del resumen y de cuentas (estilo de tarjeta con pie gris) */

@@ -20,6 +20,38 @@ const METODOS_PAGO = [
   { id: 'efectivo', n: 'Efectivo' },
 ];
 const nombreMetodo = (id) => METODOS_PAGO.find((m) => m.id === id)?.n || id;
+
+// ---------- Bolívares: monto en Bs y tasa ----------
+// Las cuentas y el resumen siguen en USD; en Bs se guarda el monto recibido y la tasa usada.
+const esMetodoBs = (id) => String(id || '').startsWith('bs_');
+// Número en formato venezolano o con punto decimal: "116.230" = 116230, "116.230,50", "929,84", "929.84"
+function parseBs(s) {
+  s = String(s ?? '').trim().replace(/\s|bs\.?/gi, '');
+  if (!s) return NaN;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // solo puntos de miles
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+const fmtBs = (n) => (Number.isFinite(n) ? n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : '');
+const TASA_KEY = 'jacks4wd-tasa-bs';
+function tasaGuardada() {
+  try { const t = JSON.parse(localStorage.getItem(TASA_KEY) || 'null'); return t && t.fecha === hoyISO() && t.tasa > 0 ? t.tasa : NaN; } catch { return NaN; }
+}
+function guardarTasa(tasa) { try { localStorage.setItem(TASA_KEY, JSON.stringify({ tasa, fecha: hoyISO() })); } catch { /* sin almacenamiento */ } }
+// Tasa oficial BCV del día (fuente pública ve.dolarapi.com). Devuelve NaN si no hay conexión.
+async function tasaBCV() {
+  try {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch('https://ve.dolarapi.com/v1/dolares/oficial', { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(tm);
+    const d = await r.json();
+    const tasa = Math.round(Number(d?.promedio) * 10000) / 10000;
+    if (tasa > 0) { guardarTasa(tasa); return tasa; }
+  } catch { /* sin conexión: se escribe a mano */ }
+  return NaN;
+}
+const detalleBs = (p) => (esMetodoBs(p.metodo) && p.montoBs > 0 ? ` (${fmtBs(p.montoBs)} Bs a ${fmtBs(p.tasa)})` : '');
 const COMISION_TECNICO = 0.40; // el técnico gana 40 $ por cada 100 $ de mano de obra
 const ESTADOS_NOTA = { abierta: 'Abierta', cerrada: 'Cerrada' };
 const METODO_KEY = 'jacks4wd-ultimo-metodo';
@@ -70,7 +102,7 @@ function movimientosCuenta(cuenta) {
   const movs = [];
   (db.notas || []).filter((n) => n.estado === 'cerrada').forEach((n) => (n.pagos || []).forEach((p) => {
     if (p.metodo !== cuenta) return;
-    movs.push({ tipo: 'ingreso', fecha: n.fechaCierre || n.fecha, orden: n.cerradoEn || n.fechaCierre || '', monto: r2(p.monto), texto: `Nota de entrega ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}`, vehiculo: n.vehiculo || '', ref: p.ref || '', notaId: n.id });
+    movs.push({ tipo: 'ingreso', fecha: n.fechaCierre || n.fecha, orden: n.cerradoEn || n.fechaCierre || '', monto: r2(p.monto), texto: `Nota de entrega ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}${detalleBs(p)}`, vehiculo: n.vehiculo || '', ref: p.ref || '', notaId: n.id });
   }));
   (db.movimientos || []).filter((m) => m.tipo === 'retiro' && m.cuenta === cuenta).forEach((m) => {
     movs.push({ tipo: 'retiro', fecha: m.fecha, orden: m.creado || '', monto: -r2(m.monto), texto: m.motivo || 'Retiro', por: m.por || '', id: m.id });
@@ -104,7 +136,13 @@ function normalizarNotas(d, { id, fecha, num, lista }) {
       cant: num(it.cant) ?? 0, unidad: txt(it.unidad, 20) || 'Und.', desc: txt(it.desc, 500), sku: txt(it.sku, 80),
       costo: num(it.costo) ?? NaN, pvp: num(it.pvp) ?? NaN,
     }));
-    const pagos = (arr) => lista(arr).slice(0, 20).filter((p) => metodos.includes(p.metodo)).map((p) => ({ metodo: p.metodo, monto: r2(num(p.monto) ?? 0), ref: txt(p.ref, 120) }));
+    const pagos = (arr) => lista(arr).slice(0, 20).filter((p) => metodos.includes(p.metodo)).map((p) => {
+      const x = { metodo: p.metodo, monto: r2(num(p.monto) ?? 0), ref: txt(p.ref, 120) };
+      // Pagos en bolívares: monto recibido en Bs y tasa usada
+      const bs = num(p.montoBs), tasa = num(p.tasa);
+      if (esMetodoBs(p.metodo) && bs > 0 && tasa > 0) { x.montoBs = r2(bs); x.tasa = Math.round(tasa * 10000) / 10000; }
+      return x;
+    });
     n.pagos = n.estado === 'cerrada' ? pagos(n.pagos) : [];
     n.pagosPrevios = pagos(n.pagosPrevios);
     if (!n.pagosPrevios.length) delete n.pagosPrevios;
@@ -376,6 +414,7 @@ function pintarEditorNota() {
       </table>
       ${cerrada ? '' : `<div class="doc-add">
         <button type="button" class="btn small ghost" data-nt="linea">+ Agregar línea</button>
+        <button type="button" class="btn small ghost" data-nt="aceite">+ Aceite de motor</button>
         <small class="hint">Tipo <strong>M/o</strong> = mano de obra: solo pon el precio, el costo es el 40 % automático para el técnico. Sin M/o (solo venta) no hace falta técnico. Pulsa <strong>Enter</strong> para agregar otra línea.</small>
       </div>`}
 
@@ -386,7 +425,7 @@ function pintarEditorNota() {
 
       ${cerrada ? `<div class="doc-obs">
         <div class="lbl">Forma de pago · cerrada el ${fmtFecha(n.fechaCierre)}${n.cerradoPor ? ' por ' + esc(n.cerradoPor) : ''}</div>
-        <div class="obs-texto">${n.pagos.map((p) => `${esc(nombreMetodo(p.metodo))}: <strong>${fmtUSD(p.monto)} USD</strong>${p.ref ? ' · Ref. ' + esc(p.ref) : ''}`).join('<br>')}</div>
+        <div class="obs-texto">${n.pagos.map((p) => `${esc(nombreMetodo(p.metodo))}: <strong>${fmtUSD(p.monto)} USD</strong>${esc(detalleBs(p))}${p.ref ? ' · Ref. ' + esc(p.ref) : ''}`).join('<br>')}</div>
       </div>` : ''}
       <div class="doc-obs">
         <div class="lbl">Notas internas (no salen en el PDF)</div>
@@ -411,7 +450,9 @@ function leerEditorNota() {
   n.items = $$('#nt-lineas tr[data-nl]').map((tr) => {
     const g = (k) => tr.querySelector(`[data-ni="${k}"]`).value;
     const cant = parseDec(g('cant'));
-    const it = { cant: Number.isFinite(cant) ? cant : 1, unidad: g('unidad') || 'Und.', desc: g('desc').trim(), sku: g('sku').trim(), costo: parseDec(g('costo')), pvp: parseDec(g('pvp')) };
+    // El aceite de motor no toma 1 por defecto: los litros se escriben siempre
+    const sinCant = typeof aceiteDeLinea === 'function' && aceiteDeLinea(g('desc')) ? 0 : 1;
+    const it = { cant: Number.isFinite(cant) ? cant : sinCant, unidad: g('unidad') || 'Und.', desc: g('desc').trim(), sku: g('sku').trim(), costo: parseDec(g('costo')), pvp: parseDec(g('pvp')) };
     if (esMO(it)) it.costo = Number.isFinite(it.pvp) ? costoUnit(it) : NaN; // 40 % automático
     return it;
   });
@@ -437,7 +478,22 @@ function validarNota(n) {
   if (!(n.numero > 0)) return 'Indica el número de la nota.';
   if ((db.notas || []).some((x) => x.id !== n.id && x.numero === n.numero)) return `Ya existe la nota de entrega ${numNota(n.numero)}. Usa otro número.`;
   if (!itemsNota(n).length) return 'Agrega al menos un ítem.';
+  const sinLitros = itemsNota(n).filter((it) => typeof aceiteDeLinea === 'function' && aceiteDeLinea(it.desc) && !(it.cant > 0));
+  if (sinLitros.length) return `Indica cuántos litros lleva: ${sinLitros.map((it) => it.desc).join(', ')}.`;
   return '';
+}
+
+// Agrega una línea de aceite de motor elegida del catálogo (en litros; la cantidad se escribe después)
+async function agregarAceiteNota() {
+  const a = await elegirAceiteCatalogo(); if (!a) return;
+  leerEditorNota();
+  const nueva = { ...lineaVacia(), cant: NaN, unidad: 'Lts.', desc: textoLineaAceite(a) };
+  const ultima = notaEdit.items.at(-1);
+  if (ultima && !ultima.desc && !Number.isFinite(ultima.pvp)) notaEdit.items[notaEdit.items.length - 1] = nueva; else notaEdit.items.push(nueva);
+  notaDirty = true; pintarEditorNota();
+  const c = $$('#nt-lineas [data-ni="cant"]').at(-1);
+  if (c) { c.value = ''; c.focus(); }
+  toast('Escribe cuántos litros lleva, su costo y su precio');
 }
 
 // Copia de trabajo (los costos/PVP vacíos se guardan como null y en pantalla son NaN)
@@ -483,25 +539,60 @@ async function cerrarNota() {
   if (sinCosto && !await confirmar(`Hay ${sinCosto} línea(s) sin costo: se tomará costo 0 y la ganancia será todo el PVP. ¿Continuar?`)) return;
   const previos = n.pagosPrevios?.length ? n.pagosPrevios : [{ metodo: ultimoMetodo(), monto: t.total, ref: '' }];
   let pagos = previos.map((p) => ({ ...p }));
-  const filaPago = (p, i) => `<div class="pago-fila" data-pi="${i}">
+  let tasaDia = tasaGuardada();
+  // Pagos en bolívares: monto en Bs y tasa (Bs por 1 USD); el equivalente en USD se calcula solo
+  pagos.forEach((p) => { if (esMetodoBs(p.metodo) && !Number.isFinite(p.tasa) && tasaDia) { p.tasa = tasaDia; p.montoBs = r2(n0(p.monto) * tasaDia); } });
+  const filaPago = (p, i) => `<div class="pago-fila ${esMetodoBs(p.metodo) ? 'con-bs' : ''}" data-pi="${i}">
       <select data-pg="metodo" aria-label="Método de pago">${METODOS_PAGO.map((m) => `<option value="${m.id}" ${m.id === p.metodo ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select>
       <input data-pg="monto" inputmode="decimal" value="${esc(fmtCampo(p.monto))}" aria-label="Monto USD" placeholder="Monto USD">
       <input data-pg="ref" value="${esc(p.ref || '')}" placeholder="Referencia (opcional)" aria-label="Referencia">
-      ${pagos.length > 1 ? '<button type="button" class="btn tiny ghost" data-pg="quitar" title="Quitar">✕</button>' : ''}
+      ${pagos.length > 1 ? '<button type="button" class="btn tiny ghost" data-pg="quitar" title="Quitar">✕</button>' : '<span></span>'}
+      ${esMetodoBs(p.metodo) ? `<div class="pago-bs">
+        <label>Monto en Bs<input data-pg="bs" inputmode="decimal" value="${Number.isFinite(p.montoBs) ? esc(fmtBs(p.montoBs)) : ''}" placeholder="Ej: 116.230,00"></label>
+        <label>Tasa (Bs por 1 USD)<input data-pg="tasa" inputmode="decimal" value="${Number.isFinite(p.tasa) ? esc(fmtBs(p.tasa)) : ''}" placeholder="Ej: 929,84"></label>
+        <button type="button" class="btn small ghost" data-pg="bcv" title="Traer la tasa oficial del BCV de hoy">Tasa BCV</button>
+      </div>` : ''}
     </div>`;
   const pintar = () => {
     $('#pagos-lista').innerHTML = pagos.map(filaPago).join('');
     estado();
   };
   const leer = () => {
-    pagos = $$('#pagos-lista .pago-fila').map((f) => ({ metodo: f.querySelector('[data-pg="metodo"]').value, monto: parseDec(f.querySelector('[data-pg="monto"]').value), ref: f.querySelector('[data-pg="ref"]').value.trim() }));
+    pagos = $$('#pagos-lista .pago-fila').map((f, i) => {
+      const p = { metodo: f.querySelector('[data-pg="metodo"]').value, monto: parseDec(f.querySelector('[data-pg="monto"]').value), ref: f.querySelector('[data-pg="ref"]').value.trim() };
+      if (esMetodoBs(p.metodo)) {
+        const bs = f.querySelector('[data-pg="bs"]'), ta = f.querySelector('[data-pg="tasa"]');
+        p.montoBs = bs ? parseBs(bs.value) : pagos[i]?.montoBs;
+        p.tasa = ta ? parseBs(ta.value) : (pagos[i]?.tasa ?? tasaDia);
+      }
+      return p;
+    });
   };
+  // Diferencia de céntimos por el redondeo de la conversión Bs → USD (se absorbe en el pago en Bs)
+  const TOLERANCIA_BS = 0.05;
+  const hayBs = () => pagos.some((p) => esMetodoBs(p.metodo) && Number.isFinite(p.montoBs));
   const estado = () => {
     const suma = r2(pagos.reduce((a, p) => a + n0(p.monto), 0));
     const falta = r2(t.total - suma);
     const el = $('#pagos-estado');
-    el.className = 'pagos-estado ' + (Math.abs(falta) < 0.005 ? 'ok' : 'mal');
-    el.textContent = Math.abs(falta) < 0.005 ? `✓ Pagos completos: ${fmtUSD(suma)} USD` : falta > 0 ? `Falta asignar ${fmtUSD(falta)} USD (pagado ${fmtUSD(suma)} de ${fmtUSD(t.total)})` : `Sobran ${fmtUSD(-falta)} USD: los pagos superan el total`;
+    const redondeo = Math.abs(falta) >= 0.005 && Math.abs(falta) <= TOLERANCIA_BS && hayBs();
+    el.className = 'pagos-estado ' + (Math.abs(falta) < 0.005 || redondeo ? 'ok' : 'mal');
+    el.textContent = Math.abs(falta) < 0.005 ? `✓ Pagos completos: ${fmtUSD(suma)} USD`
+      : redondeo ? `✓ Pagos completos (se ajustan ${fmtUSD(Math.abs(falta))} USD de redondeo de la tasa)`
+        : falta > 0 ? `Falta asignar ${fmtUSD(falta)} USD (pagado ${fmtUSD(suma)} de ${fmtUSD(t.total)})` : `Sobran ${fmtUSD(-falta)} USD: los pagos superan el total`;
+  };
+  // Recalcula una fila en Bs según el campo que se editó
+  const recalcularBs = (fila, campo) => {
+    const i = Number(fila.dataset.pi); const p = pagos[i]; if (!p || !esMetodoBs(p.metodo)) return;
+    const usd = fila.querySelector('[data-pg="monto"]'), bs = fila.querySelector('[data-pg="bs"]');
+    if (campo === 'bs') fila.dataset.bsManual = '1';
+    if (campo === 'monto') delete fila.dataset.bsManual;
+    if (campo === 'tasa' && p.tasa > 0) { tasaDia = p.tasa; guardarTasa(p.tasa); }
+    if (!(p.tasa > 0)) return;
+    // Bs escrito a mano → se calcula el USD; si no, el USD manda y se calculan los Bs
+    const desdeBs = campo === 'bs' || (campo === 'tasa' && fila.dataset.bsManual === '1');
+    if (desdeBs && Number.isFinite(p.montoBs)) { p.monto = r2(p.montoBs / p.tasa); usd.value = fmtCampo(p.monto); }
+    else if (Number.isFinite(p.monto)) { p.montoBs = r2(p.monto * p.tasa); bs.value = fmtBs(p.montoBs); }
   };
   abrirModal(`
     <h3>Cerrar nota ${numNota(n.numero)}</h3>
@@ -512,40 +603,91 @@ async function cerrarNota() {
     <p id="pagos-estado" class="pagos-estado"></p>
     <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button type="button" class="btn primary" id="pago-confirmar">Cerrar nota</button></div>`);
   pintar();
+  // La última línea toma lo que falta (se puede editar igual)
+  const completarUltima = (idx) => {
+    if (pagos.length < 2 || idx === pagos.length - 1) return;
+    const otros = pagos.slice(0, -1).reduce((a, p) => a + n0(p.monto), 0);
+    const ult = pagos[pagos.length - 1];
+    ult.monto = Math.max(0, r2(t.total - otros));
+    const filaUlt = $$('#pagos-lista .pago-fila').at(-1);
+    filaUlt.querySelector('[data-pg="monto"]').value = fmtCampo(ult.monto);
+    recalcularBs(filaUlt, 'monto');
+  };
   $('#pagos-lista').addEventListener('input', (e) => {
+    const campo = e.target.dataset.pg;
+    if (!['monto', 'bs', 'tasa', 'ref'].includes(campo)) return;
     leer();
-    // Al cambiar un monto, la última línea toma lo que falta (se puede editar igual)
     const fila = e.target.closest('.pago-fila');
     const idx = Number(fila?.dataset.pi);
-    if (e.target.dataset.pg === 'monto' && pagos.length > 1 && idx !== pagos.length - 1) {
-      const otros = pagos.slice(0, -1).reduce((a, p) => a + n0(p.monto), 0);
-      pagos[pagos.length - 1].monto = Math.max(0, r2(t.total - otros));
-      $$('#pagos-lista .pago-fila').at(-1).querySelector('[data-pg="monto"]').value = fmtCampo(pagos[pagos.length - 1].monto);
+    if (campo !== 'ref') recalcularBs(fila, campo);
+    if (campo === 'monto' || campo === 'bs') completarUltima(idx);
+    estado();
+  });
+  // Al cambiar el método se repinta (aparecen o se ocultan los campos de Bs)
+  $('#pagos-lista').addEventListener('change', (e) => {
+    leer();
+    if (e.target.dataset.pg === 'metodo') {
+      const p = pagos[Number(e.target.closest('.pago-fila').dataset.pi)];
+      if (esMetodoBs(p.metodo)) { p.tasa = Number.isFinite(p.tasa) ? p.tasa : tasaDia; p.montoBs = p.tasa > 0 && Number.isFinite(p.monto) ? r2(p.monto * p.tasa) : NaN; }
+      pintar();
+      if (esMetodoBs(p.metodo) && !(p.tasa > 0)) traerBCV(e.target.closest('.pago-fila'));
+      return;
     }
     estado();
   });
-  $('#pagos-lista').addEventListener('change', () => { leer(); estado(); });
+  // Tasa oficial del BCV (se puede corregir a mano)
+  const traerBCV = async (fila) => {
+    const b = fila?.querySelector('[data-pg="bcv"]'); if (b) { b.disabled = true; b.textContent = 'Buscando…'; }
+    const tasa = await tasaBCV();
+    if (b) { b.disabled = false; b.textContent = 'Tasa BCV'; }
+    if (!tasa) { toast('No se pudo obtener la tasa BCV. Escríbela a mano.'); fila?.querySelector('[data-pg="tasa"]')?.focus(); return; }
+    const filaActual = $$('#pagos-lista .pago-fila')[Number(fila.dataset.pi)]; if (!filaActual) return;
+    filaActual.querySelector('[data-pg="tasa"]').value = fmtBs(tasa);
+    leer(); recalcularBs(filaActual, 'tasa'); estado();
+    toast(`Tasa BCV: ${fmtBs(tasa)} Bs por USD`);
+  };
   $('#pagos-lista').addEventListener('click', (e) => {
+    if (e.target.dataset.pg === 'bcv') { traerBCV(e.target.closest('.pago-fila')); return; }
     if (e.target.dataset.pg !== 'quitar') return;
     leer(); pagos.splice(Number(e.target.closest('.pago-fila').dataset.pi), 1); pintar();
   });
+  // Si ya hay una línea en Bs sin tasa, se trae la del BCV al abrir
+  const primeraBs = pagos.findIndex((p) => esMetodoBs(p.metodo) && !(p.tasa > 0));
+  if (primeraBs >= 0) traerBCV($$('#pagos-lista .pago-fila')[primeraBs]);
   $('#pago-anadir').onclick = () => {
     leer();
     const suma = pagos.reduce((a, p) => a + n0(p.monto), 0);
     const usados = new Set(pagos.map((p) => p.metodo));
     const metodo = (METODOS_PAGO.find((m) => !usados.has(m.id)) || METODOS_PAGO[0]).id;
-    pagos.push({ metodo, monto: Math.max(0, r2(t.total - suma)), ref: '' });
+    const nuevo = { metodo, monto: Math.max(0, r2(t.total - suma)), ref: '' };
+    if (esMetodoBs(metodo)) { nuevo.tasa = tasaDia; nuevo.montoBs = tasaDia > 0 ? r2(nuevo.monto * tasaDia) : NaN; }
+    pagos.push(nuevo);
     pintar();
     $$('#pagos-lista [data-pg="monto"]').at(-1).focus();
   };
   $('#pago-confirmar').onclick = async () => {
     leer();
     if (pagos.some((p) => !Number.isFinite(p.monto) || p.monto <= 0)) { await avisar('Cada método de pago debe tener un monto mayor que 0 (quita las líneas que no uses).'); return; }
-    const suma = r2(pagos.reduce((a, p) => a + p.monto, 0));
+    const malBs = pagos.find((p) => esMetodoBs(p.metodo) && (!(p.tasa > 0) || !(p.montoBs > 0)));
+    if (malBs) { await avisar(`Para el pago en ${nombreMetodo(malBs.metodo)} escribe el monto en Bs y la tasa (Bs por 1 USD), o pulsa "Tasa BCV".`); return; }
+    let suma = r2(pagos.reduce((a, p) => a + p.monto, 0));
+    // Redondeo de la tasa: unos céntimos de diferencia se ajustan en el pago en Bs
+    const dif = r2(t.total - suma);
+    if (Math.abs(dif) >= 0.005 && Math.abs(dif) <= TOLERANCIA_BS && hayBs()) {
+      const pBs = pagos.find((p) => esMetodoBs(p.metodo) && Number.isFinite(p.montoBs));
+      pBs.monto = r2(pBs.monto + dif); suma = r2(suma + dif);
+    }
     if (Math.abs(suma - t.total) >= 0.005) { await avisar(`Los pagos suman ${fmtUSD(suma)} USD y el total es ${fmtUSD(t.total)} USD. Deben coincidir.`); return; }
     // Unir líneas repetidas del mismo método
     const unidos = [];
-    pagos.forEach((p) => { const u = unidos.find((x) => x.metodo === p.metodo); if (u) { u.monto = r2(u.monto + p.monto); if (p.ref) u.ref = [u.ref, p.ref].filter(Boolean).join(' / '); } else unidos.push({ ...p, monto: r2(p.monto) }); });
+    pagos.forEach((p) => {
+      const u = unidos.find((x) => x.metodo === p.metodo);
+      if (u) {
+        u.monto = r2(u.monto + p.monto); if (p.ref) u.ref = [u.ref, p.ref].filter(Boolean).join(' / ');
+        if (Number.isFinite(p.montoBs)) { u.montoBs = r2(n0(u.montoBs) + p.montoBs); u.tasa = r2(u.montoBs / u.monto * 100) / 100; }
+      } else unidos.push({ ...p, monto: r2(p.monto) });
+    });
+    unidos.forEach((p) => { if (!esMetodoBs(p.metodo)) { delete p.montoBs; delete p.tasa; } });
     cerrarModal();
     try { localStorage.setItem(METODO_KEY, unidos[0].metodo); } catch { /* sin almacenamiento */ }
     n.items.forEach((it) => { if (esMO(it)) it.costo = costoUnit(it); else if (!Number.isFinite(it.costo)) it.costo = 0; });
@@ -621,7 +763,7 @@ function docNotaHTML(n) {
       <div>TOTAL DE ITEMS: ${its.length}</div>
       <div class="doc-sumas"><div class="total"><span>TOTAL USD:</span><span>${fmtUSD(t.total)}</span></div></div>
     </div>
-    ${n.estado === 'cerrada' ? `<div class="doc-obs"><div class="lbl">Forma de pago</div><div class="obs-texto">${n.pagos.map((p) => `${esc(nombreMetodo(p.metodo))}: ${fmtUSD(p.monto)} USD`).join('<br>')}</div></div>` : ''}
+    ${n.estado === 'cerrada' ? `<div class="doc-obs"><div class="lbl">Forma de pago</div><div class="obs-texto">${n.pagos.map((p) => `${esc(nombreMetodo(p.metodo))}: ${fmtUSD(p.monto)} USD${esc(detalleBs(p))}`).join('<br>')}</div></div>` : ''}
   </div>`;
 }
 const pdfNota = (n) => imprimirDocumento(docNotaHTML(n), `Nota de entrega ${numNota(n.numero).slice(1)}${n.cliente ? ' - ' + n.cliente : ''}`);
@@ -851,6 +993,7 @@ function initNotas() {
     if (a === 'desde-pres') elegirOrigen('presupuesto');
     if (a === 'volver') volverListaNotas();
     if (a === 'linea') { leerEditorNota(); notaEdit.items.push(lineaVacia()); notaDirty = true; pintarEditorNota(); $$('#nt-lineas [data-ni="desc"]').at(-1)?.focus(); }
+    if (a === 'aceite') agregarAceiteNota();
     if (a === 'quitar') { leerEditorNota(); notaEdit.items.splice(Number(b.closest('tr').dataset.nl), 1); if (!notaEdit.items.length) notaEdit.items.push(lineaVacia()); notaDirty = true; pintarEditorNota(); }
     if (a === 'guardar') guardarNota();
     if (a === 'cerrar') cerrarNota();
