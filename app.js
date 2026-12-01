@@ -1985,7 +1985,7 @@ function init() {
     if (b.dataset.tab === 'servicios' && !svDirty) { limpiarFormulario(); irSubtabSv('historial'); }
     if (b.dataset.tab === 'revisiones' && typeof reiniciarVistaRevisiones === 'function') reiniciarVistaRevisiones();
     if (b.dataset.tab === 'presupuestos' && typeof reiniciarVistaPresupuestos === 'function') reiniciarVistaPresupuestos();
-    if ((b.dataset.tab === 'notas' || b.dataset.tab === 'admin') && typeof abrirSeccionNotas === 'function') abrirSeccionNotas(b.dataset.tab);
+    if ((b.dataset.tab === 'notas' || b.dataset.tab === 'admin' || b.dataset.tab === 'cobrar') && typeof abrirSeccionNotas === 'function') abrirSeccionNotas(b.dataset.tab);
   }));
   $('#btn-conectar').onclick = conectarCarpeta;
   $('#btn-exportar').onclick = exportar;

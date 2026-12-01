@@ -995,3 +995,34 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
   .btn.tiny { padding: 8px 12px; font-size: 14px; }
 }
 .login-caja input { min-height: 44px; }
+
+/* ---------- Cuentas por cobrar ---------- */
+.cxc-check { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 500; }
+.cxc-check input { width: auto; margin: 0; }
+.cxc-lista { display: grid; gap: 12px; margin-top: 12px; }
+.cxc-cliente { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.cxc-cliente.pagada { opacity: .75; }
+.cxc-cliente-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--surface-alt); border-bottom: 1px solid var(--line); }
+.cxc-cliente-head h3 { margin: 0; font-size: 1.05rem; }
+.cxc-total { text-align: right; display: flex; flex-direction: column; }
+.cxc-total span { font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.cxc-total strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.cxc-nota { padding: 10px 14px; }
+.cxc-nota + .cxc-nota { border-top: 1px solid var(--line); }
+.cxc-nota-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; }
+.cxc-nota-info { display: flex; flex-direction: column; min-width: 0; }
+.cxc-cifras { display: flex; gap: 16px; margin: 0; }
+.cxc-cifras div { display: flex; flex-direction: column; align-items: flex-end; }
+.cxc-cifras dt { font-size: .75rem; color: var(--muted); }
+.cxc-cifras dd { margin: 0; font-variant-numeric: tabular-nums; }
+.cxc-abonos { list-style: none; margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); display: grid; gap: 4px; font-size: .88rem; }
+.cxc-abonos li { display: flex; align-items: center; gap: 8px; }
+.cxc-abonos li span { flex: 1; color: var(--muted); }
+.cxc-abonos li strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .cxc-nota-fila { grid-template-columns: 1fr; gap: 8px; }
+  .cxc-cifras { justify-content: space-between; }
+  .cxc-cifras div { align-items: flex-start; }
+  .cxc-abonos li { flex-wrap: wrap; }
+  .filtros:has(.cxc-check) { flex-wrap: wrap; }
+}

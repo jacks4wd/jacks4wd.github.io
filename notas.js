@@ -19,7 +19,12 @@ const METODOS_PAGO = [
   { id: 'zelle', n: 'Zelle' },
   { id: 'efectivo', n: 'Efectivo' },
 ];
-const nombreMetodo = (id) => METODOS_PAGO.find((m) => m.id === id)?.n || id;
+// "Crédito" no es una cuenta: lo que se cierra a crédito queda en "Cuentas por cobrar" y
+// entra a las cuentas a medida que el cliente abona.
+const METODO_CREDITO = 'credito';
+const METODOS_CIERRE = [...METODOS_PAGO, { id: METODO_CREDITO, n: 'Crédito' }];
+const esCredito = (id) => id === METODO_CREDITO;
+const nombreMetodo = (id) => METODOS_CIERRE.find((m) => m.id === id)?.n || id;
 
 // ---------- Bolívares: monto en Bs y tasa ----------
 // Las cuentas y el resumen siguen en USD; en Bs se guarda el monto recibido y la tasa usada.
@@ -95,6 +100,12 @@ function resumenMes(mes) {
       if (p.montoBs > 0) (r.metodosBs || (r.metodosBs = {}))[p.metodo] = ((r.metodosBs || {})[p.metodo] || 0) + p.montoBs;
     });
   });
+  // Abonos de cuentas por cobrar: cuentan como cobrado en el mes en que se recibieron
+  (db.notas || []).filter((n) => n.estado === 'cerrada').forEach((n) => (n.abonos || []).forEach((a) => {
+    if (!(a.fecha || '').startsWith(mes)) return;
+    r.metodos[a.metodo] = (r.metodos[a.metodo] || 0) + a.monto;
+    if (a.montoBs > 0) (r.metodosBs || (r.metodosBs = {}))[a.metodo] = ((r.metodosBs || {})[a.metodo] || 0) + a.montoBs;
+  }));
   ['total', 'costo', 'ganancia', 'mo', 'comision'].forEach((k) => (r[k] = r2(r[k])));
   Object.values(r.tecnicos).forEach((x) => { x.mo = r2(x.mo); x.comision = r2(x.comision); });
   return r;
@@ -116,6 +127,16 @@ function movimientosCuenta(cuenta) {
       tipo: 'ingreso', fecha: n.fechaCierre || n.fecha, orden: n.cerradoEn || n.fechaCierre || '',
       monto: enBs ? (sinBs ? 0 : r2(p.montoBs)) : r2(p.monto), usd: r2(p.monto), tasa: p.tasa, sinBs,
       texto: `Nota de entrega ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}`, vehiculo: n.vehiculo || '', ref: p.ref || '', notaId: n.id, pagoIdx: pi,
+    });
+  }));
+  // Abonos a cuentas por cobrar recibidos en esta cuenta
+  (db.notas || []).filter((n) => n.estado === 'cerrada').forEach((n) => (n.abonos || []).forEach((a) => {
+    if (a.metodo !== cuenta) return;
+    const sinBs = enBs && !(a.montoBs > 0);
+    movs.push({
+      tipo: 'ingreso', fecha: a.fecha, orden: a.creado || '',
+      monto: enBs ? (sinBs ? 0 : r2(a.montoBs)) : r2(a.monto), usd: r2(a.monto), tasa: a.tasa, sinBs,
+      texto: `Abono a nota ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}`, vehiculo: n.vehiculo || '', ref: a.ref || '', notaId: n.id, abonoId: a.id,
     });
   }));
   (db.movimientos || []).filter((m) => m.tipo === 'retiro' && m.cuenta === cuenta).forEach((m) => {
@@ -148,7 +169,8 @@ async function completarBs(mov) {
     if (esTasa) bs = r2(bs * usd);
   }
   if (mov.tipo === 'ingreso') {
-    const n = db.notas.find((x) => x.id === mov.notaId); const p = n?.pagos?.[mov.pagoIdx]; if (!p) return;
+    const n = db.notas.find((x) => x.id === mov.notaId);
+    const p = mov.abonoId ? n?.abonos?.find((a) => a.id === mov.abonoId) : n?.pagos?.[mov.pagoIdx]; if (!p) return;
     p.montoBs = r2(bs); p.tasa = usd > 0 ? Math.round((bs / usd) * 10000) / 10000 : p.tasa;
   } else {
     const m = db.movimientos.find((x) => x.id === mov.id); if (!m) return;
@@ -180,7 +202,7 @@ function normalizarNotas(d, { id, fecha, num, lista }) {
       cant: num(it.cant) ?? 0, unidad: txt(it.unidad, 20) || 'Und.', desc: txt(it.desc, 500), sku: txt(it.sku, 80),
       costo: num(it.costo) ?? NaN, pvp: num(it.pvp) ?? NaN,
     }));
-    const pagos = (arr) => lista(arr).slice(0, 20).filter((p) => metodos.includes(p.metodo)).map((p) => {
+    const pagos = (arr) => lista(arr).slice(0, 20).filter((p) => metodos.includes(p.metodo) || esCredito(p.metodo)).map((p) => {
       const x = { metodo: p.metodo, monto: r2(num(p.monto) ?? 0), ref: txt(p.ref, 120) };
       // Pagos en bolívares: monto recibido en Bs y tasa usada
       const bs = num(p.montoBs), tasa = num(p.tasa);
@@ -190,6 +212,14 @@ function normalizarNotas(d, { id, fecha, num, lista }) {
     n.pagos = n.estado === 'cerrada' ? pagos(n.pagos) : [];
     n.pagosPrevios = pagos(n.pagosPrevios);
     if (!n.pagosPrevios.length) delete n.pagosPrevios;
+    // Abonos a la parte a crédito (cuentas por cobrar); cada uno entra a una cuenta
+    n.abonos = lista(n.abonos).slice(0, 200).filter((a) => metodos.includes(a.metodo) && num(a.monto) > 0).map((a) => {
+      const x = { id: id(a.id) || uid(), fecha: fecha(a.fecha) || hoyISO(), metodo: a.metodo, monto: r2(num(a.monto)), ref: txt(a.ref, 120), creado: txt(a.creado, 40), por: txt(a.por, 100) };
+      const bs = num(a.montoBs), tasa = num(a.tasa);
+      if (esMetodoBs(a.metodo) && bs > 0 && tasa > 0) { x.montoBs = r2(bs); x.tasa = Math.round(tasa * 10000) / 10000; }
+      return x;
+    });
+    if (!n.abonos.length) delete n.abonos;
     return n;
   });
   d.movimientos = lista(d.movimientos).filter((m) => m.tipo === 'retiro' && metodos.includes(m.cuenta)).map((m) => {
@@ -214,6 +244,7 @@ let admMes = hoyISO().slice(0, 7);
 let admCuenta = null;   // cuenta abierta en detalle
 
 function abrirSeccionNotas(tab) {
+  if (tab === 'cobrar') { pintarCobrar(); return; }
   if (tab === 'admin') { admCuenta = null; pintarAdmin(); }
   else if (!notaDirty) { notaEdit = null; pintarNotas(); }
 }
@@ -223,6 +254,7 @@ function renderNotas() {
   if (!db.movimientos) db.movimientos = [];
   if (!notaDirty) pintarNotas();
   pintarAdmin();
+  pintarCobrar();
 }
 
 // ===================== LISTADO DE NOTAS =====================
@@ -473,7 +505,8 @@ function pintarEditorNota() {
 
       ${cerrada ? `<div class="doc-obs">
         <div class="lbl">Forma de pago · cerrada el ${fmtFecha(n.fechaCierre)}${n.cerradoPor ? ' por ' + esc(n.cerradoPor) : ''}</div>
-        <div class="obs-texto">${n.pagos.map((p) => `${esc(nombreMetodo(p.metodo))}: <strong>${fmtUSD(p.monto)} USD</strong>${esc(detalleBs(p))}${p.ref ? ' · Ref. ' + esc(p.ref) : ''}`).join('<br>')}</div>
+        <div class="obs-texto">${n.pagos.map((p) => `${esc(nombreMetodo(p.metodo))}: <strong>${fmtUSD(p.monto)} USD</strong>${esc(detalleBs(p))}${p.ref ? ' · Ref. ' + esc(p.ref) : ''}`).join('<br>')}
+        ${creditoNota(n) > 0 ? `<br><span class="hint">Abonado ${fmtUSD(totalAbonos(n))} USD · ${pendienteNota(n) > 0 ? `<strong class="neg">pendiente ${fmtUSD(pendienteNota(n))} USD</strong> (en Cuentas por cobrar)` : '<strong class="pos">crédito pagado</strong>'}</span>` : ''}</div>
       </div>` : ''}
       <div class="doc-obs">
         <div class="lbl">Notas internas (no salen en el PDF)</div>
@@ -592,7 +625,7 @@ async function cerrarNota() {
   // Pagos en bolívares: monto en Bs y tasa (Bs por 1 USD); el equivalente en USD se calcula solo
   pagos.forEach((p) => { if (esMetodoBs(p.metodo) && !Number.isFinite(p.tasa) && tasaDia) { p.tasa = tasaDia; p.montoBs = r2(n0(p.monto) * tasaDia); } });
   const filaPago = (p, i) => `<div class="pago-fila ${esMetodoBs(p.metodo) ? 'con-bs' : ''}" data-pi="${i}">
-      <select data-pg="metodo" aria-label="Método de pago">${METODOS_PAGO.map((m) => `<option value="${m.id}" ${m.id === p.metodo ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select>
+      <select data-pg="metodo" aria-label="Método de pago">${METODOS_CIERRE.map((m) => `<option value="${m.id}" ${m.id === p.metodo ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select>
       <input data-pg="monto" inputmode="decimal" value="${esc(fmtCampo(p.monto))}" aria-label="Monto USD" placeholder="Monto USD">
       <input data-pg="ref" value="${esc(p.ref || '')}" placeholder="Referencia (opcional)" aria-label="Referencia">
       ${pagos.length > 1 ? '<button type="button" class="btn tiny ghost" data-pg="quitar" title="Quitar">✕</button>' : '<span></span>'}
@@ -646,7 +679,7 @@ async function cerrarNota() {
   abrirModal(`
     <h3>Cerrar nota ${numNota(n.numero)}</h3>
     <p>Total a cobrar: <strong>${fmtUSD(t.total)} USD</strong></p>
-    <p class="hint">Indica cómo pagó el cliente. Para un pago combinado pulsa "Añadir método de pago": los montos deben sumar el total.</p>
+    <p class="hint">Indica cómo pagó el cliente. Para un pago combinado pulsa "Añadir método de pago": los montos deben sumar el total. Lo que el cliente queda debiendo va con «Crédito» y pasa a Cuentas por cobrar.</p>
     <div id="pagos-lista"></div>
     <button type="button" class="btn small ghost" id="pago-anadir">+ Añadir método de pago</button>
     <p id="pagos-estado" class="pagos-estado"></p>
@@ -727,6 +760,11 @@ async function cerrarNota() {
       pBs.monto = r2(pBs.monto + dif); suma = r2(suma + dif);
     }
     if (Math.abs(suma - t.total) >= 0.005) { await avisar(`Los pagos suman ${fmtUSD(suma)} USD y el total es ${fmtUSD(t.total)} USD. Deben coincidir.`); return; }
+    // A crédito: hace falta saber a quién se le cobra, y no puede quedar por debajo de lo ya abonado
+    const credito = r2(pagos.filter((p) => esCredito(p.metodo)).reduce((a, p) => a + p.monto, 0));
+    if (credito > 0 && !String(n.cliente || '').trim()) { await avisar('Para cerrar a crédito la nota necesita el nombre del cliente (aparecerá así en Cuentas por cobrar). Escríbelo o elige el vehículo y vuelve a cerrar.'); return; }
+    const yaAbonado = totalAbonos(n);
+    if (yaAbonado > credito + 0.005) { await avisar(`Esta nota ya tiene abonos por ${fmtUSD(yaAbonado)} USD. La parte a crédito no puede ser menor que eso (ahora es ${fmtUSD(credito)} USD).`); return; }
     // Unir líneas repetidas del mismo método
     const unidos = [];
     pagos.forEach((p) => {
@@ -738,12 +776,13 @@ async function cerrarNota() {
     });
     unidos.forEach((p) => { if (!esMetodoBs(p.metodo)) { delete p.montoBs; delete p.tasa; } });
     cerrarModal();
-    try { localStorage.setItem(METODO_KEY, unidos[0].metodo); } catch { /* sin almacenamiento */ }
+    const ultimo = unidos.find((p) => !esCredito(p.metodo));
+    if (ultimo) try { localStorage.setItem(METODO_KEY, ultimo.metodo); } catch { /* sin almacenamiento */ }
     n.items.forEach((it) => { if (esMO(it)) it.costo = costoUnit(it); else if (!Number.isFinite(it.costo)) it.costo = 0; });
     Object.assign(n, { estado: 'cerrada', pagos: unidos, fechaCierre: hoyISO(), cerradoEn: new Date().toISOString(), cerradoPor: quienSoy() });
     delete n.pagosPrevios;
     anotarEnReparacion(n);
-    if (await guardarNota(true)) toast(`Nota ${numNota(n.numero)} cerrada · ${unidos.map((p) => nombreMetodo(p.metodo) + ' ' + fmtUSD(p.monto)).join(' + ')}`);
+    if (await guardarNota(true)) toast(`Nota ${numNota(n.numero)} cerrada · ${unidos.map((p) => nombreMetodo(p.metodo) + ' ' + fmtUSD(p.monto)).join(' + ')}${credito > 0 ? ' · queda en Cuentas por cobrar' : ''}`);
   };
 }
 
@@ -793,7 +832,8 @@ const notasDeTrabajo = (tipo, doc) => [...new Map((tipo === 'reparacion' ? notas
 
 async function reabrirNota() {
   const n = notaEdit;
-  if (!await confirmar(`¿Reabrir la nota ${numNota(n.numero)} para corregirla?\n\nSus pagos se quitan de las cuentas hasta que la vuelvas a cerrar.`)) return;
+  const ab = totalAbonos(n);
+  if (!await confirmar(`¿Reabrir la nota ${numNota(n.numero)} para corregirla?\n\nSus pagos${ab ? ` y sus abonos (${fmtUSD(ab)} USD)` : ''} se quitan de las cuentas hasta que la vuelvas a cerrar.${ab ? ' Los abonos se conservan.' : ''}`)) return;
   Object.assign(n, { estado: 'abierta', pagosPrevios: n.pagos, pagos: [], fechaCierre: null, cerradoEn: '', cerradoPor: '' });
   await guardarNota(true, false);
   notaDirty = true; pintarEditorNota();
@@ -805,7 +845,7 @@ async function reabrirNota() {
 async function eliminarNota(nota = notaEdit) {
   const n = nota; if (!n) return;
   const aviso = n.estado === 'cerrada'
-    ? `¿Eliminar la nota de entrega ${numNota(n.numero)}?\n\nEstá cerrada: sus pagos (${fmtUSD(totalesNota(n).total)} USD) se quitarán de las cuentas y dejará de contar en el resumen y en el pago de los técnicos.\nNo se puede deshacer.`
+    ? `¿Eliminar la nota de entrega ${numNota(n.numero)}?\n\nEstá cerrada: sus pagos (${fmtUSD(totalesNota(n).total)} USD)${totalAbonos(n) ? ` y sus abonos (${fmtUSD(totalAbonos(n))} USD)` : ''} se quitarán de las cuentas y dejará de contar en el resumen y en el pago de los técnicos.\nNo se puede deshacer.`
     : `¿Eliminar la nota de entrega ${numNota(n.numero)}? No se puede deshacer.`;
   if (!await confirmar(aviso)) return;
   db.notas = db.notas.filter((x) => x.id !== n.id);
@@ -1060,6 +1100,182 @@ function formRetiro(cuenta) {
   };
 }
 
+// ===================== CUENTAS POR COBRAR =====================
+// Lo cerrado con el método "Crédito" queda pendiente por cliente. Cada abono se guarda en la
+// nota (n.abonos) con el método con que se recibió y entra a esa cuenta; el facturado y la
+// ganancia del resumen no cambian (ya contaron al cerrar la nota).
+const totalAbonos = (n) => r2((n.abonos || []).reduce((a, x) => a + n0(x.monto), 0));
+const creditoNota = (n) => (n.estado === 'cerrada' ? r2((n.pagos || []).filter((p) => esCredito(p.metodo)).reduce((a, p) => a + n0(p.monto), 0)) : 0);
+const pendienteNota = (n) => Math.max(0, r2(creditoNota(n) - totalAbonos(n)));
+const TOLERANCIA_ABONO = 0.05; // céntimos de redondeo al convertir un abono en Bs
+
+function cuentasPorCobrar() {
+  const grupos = new Map();
+  (db.notas || []).forEach((n) => {
+    const credito = creditoNota(n); if (!(credito > 0)) return;
+    const k = norm(n.cliente || '').trim() || '—';
+    const g = grupos.get(k) || { clave: k, nombre: (n.cliente || '').trim() || 'Sin nombre', telefono: '', notas: [], credito: 0, abonado: 0, pendiente: 0 };
+    const abonado = totalAbonos(n);
+    g.notas.push({ n, credito, abonado, pendiente: Math.max(0, r2(credito - abonado)) });
+    g.credito = r2(g.credito + credito); g.abonado = r2(g.abonado + abonado); g.pendiente = r2(g.pendiente + Math.max(0, credito - abonado));
+    if (!g.telefono && n.telefono) g.telefono = n.telefono;
+    grupos.set(k, g);
+  });
+  return [...grupos.values()].map((g) => { g.notas.sort((a, b) => (a.n.fecha || '').localeCompare(b.n.fecha || '') || (a.n.numero || 0) - (b.n.numero || 0)); return g; })
+    .sort((a, b) => b.pendiente - a.pendiente || a.nombre.localeCompare(b.nombre));
+}
+
+let cxcFiltro = { q: '', pagadas: false };
+
+function pintarCobrar() {
+  const cont = $('#tab-cobrar'); if (!cont) return;
+  const todos = cuentasPorCobrar();
+  const conDeuda = todos.filter((g) => g.pendiente > 0);
+  const badge = $('#badge-cobrar'); if (badge) { badge.textContent = conDeuda.length; badge.hidden = !conDeuda.length; }
+  const totalPend = r2(conDeuda.reduce((a, g) => a + g.pendiente, 0));
+  const q = norm(cxcFiltro.q).trim();
+  const lista = todos
+    .filter((g) => cxcFiltro.pagadas || g.pendiente > 0)
+    .filter((g) => !q || norm([g.nombre, g.telefono, ...g.notas.map((x) => `${numNota(x.n.numero)} ${x.n.numero} ${x.n.vehiculo}`)].join(' ')).includes(q));
+  const abonoHTML = (n, a) => `<li>
+      <span>${fmtFecha(a.fecha)} · ${esc(nombreMetodo(a.metodo))}${a.ref ? ` · Ref. ${esc(a.ref)}` : ''}${a.por ? ` · ${esc(a.por)}` : ''}</span>
+      <strong>${fmtUSD(a.monto)} USD${esc(detalleBs(a))}</strong>
+      <button type="button" class="btn tiny ghost" data-cxc="borrar-abono" data-ntid="${n.id}" data-abid="${a.id}" title="Eliminar abono" aria-label="Eliminar abono del ${fmtFecha(a.fecha)}">✕</button>
+    </li>`;
+  const notaHTML = ({ n, credito, abonado, pendiente }) => `<div class="cxc-nota ${pendiente > 0 ? '' : 'pagada'}">
+      <div class="cxc-nota-fila">
+        <div class="cxc-nota-info">
+          <button type="button" class="link" data-cxc="ver-nota" data-ntid="${n.id}">Nota ${numNota(n.numero)}</button>
+          <small class="hint">${fmtFecha(n.fechaCierre || n.fecha)}${n.vehiculo ? ' · ' + esc(n.vehiculo) : ''}</small>
+        </div>
+        <dl class="cxc-cifras">
+          <div><dt>Crédito</dt><dd>${fmtUSD(credito)}</dd></div>
+          <div><dt>Abonado</dt><dd class="pos">${fmtUSD(abonado)}</dd></div>
+          <div><dt>Pendiente</dt><dd><strong class="${pendiente > 0 ? 'neg' : ''}">${pendiente > 0 ? fmtUSD(pendiente) : 'Pagada'}</strong></dd></div>
+        </dl>
+        ${pendiente > 0 ? `<button type="button" class="btn small primary" data-cxc="abonar" data-ntid="${n.id}">+ Abono</button>` : '<span></span>'}
+      </div>
+      ${(n.abonos || []).length ? `<ul class="cxc-abonos">${n.abonos.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).map((a) => abonoHTML(n, a)).join('')}</ul>` : ''}
+    </div>`;
+  cont.innerHTML = `<div class="card">
+    <div class="form-head">
+      <div>
+        <h2>Cuentas por cobrar</h2>
+        <p class="hint" style="margin:0">Notas cerradas con el método «Crédito». Registra abonos parciales o el pago completo: cada abono entra a la cuenta con que se recibió.</p>
+      </div>
+    </div>
+    <div class="tarjetas">
+      ${tarjetaHTML({ icono: 'factura', titulo: 'Total por cobrar', monto: totalPend, clase: totalPend > 0 ? '' : 'tj-ok', pieTitulo: 'Clientes que deben:', pie: `<span class="tj-chip">${conDeuda.length}</span>` })}
+    </div>
+    <div class="filtros">
+      <input id="cxc-buscar" type="search" aria-label="Buscar en cuentas por cobrar" placeholder="Buscar por cliente, teléfono, número de nota o vehículo…" value="${esc(cxcFiltro.q)}">
+      <label class="cxc-check"><input type="checkbox" id="cxc-pagadas" ${cxcFiltro.pagadas ? 'checked' : ''}> Mostrar las ya pagadas</label>
+    </div>
+    ${lista.length ? `<div class="cxc-lista">${lista.map((g) => `<section class="cxc-cliente ${g.pendiente > 0 ? '' : 'pagada'}">
+        <header class="cxc-cliente-head">
+          <div><h3>${esc(g.nombre)}</h3>${g.telefono ? `<small class="hint">${esc(g.telefono)}</small>` : ''}</div>
+          <div class="cxc-total"><span>${g.pendiente > 0 ? 'Debe' : 'Pagado'}</span><strong class="${g.pendiente > 0 ? 'neg' : 'pos'}">${fmtUSD(g.pendiente > 0 ? g.pendiente : g.credito)} USD</strong></div>
+        </header>
+        ${g.notas.filter((x) => cxcFiltro.pagadas || x.pendiente > 0).map(notaHTML).join('')}
+      </section>`).join('')}</div>`
+    : `<p class="vacio">${todos.length ? 'Ninguna cuenta coincide con la búsqueda.' : 'No hay cuentas por cobrar. Al cerrar una nota elige «Crédito» como método de pago para lo que el cliente queda debiendo.'}</p>`}
+  </div>`;
+}
+
+// Registrar un abono (parcial o total) a la parte a crédito de una nota
+function formAbono(nota) {
+  const pend = pendienteNota(nota); if (!(pend > 0)) return;
+  let tasa = tasaGuardada(); let bsManual = false;
+  abrirModal(`
+    <h3>Abono · Nota ${numNota(nota.numero)}</h3>
+    <p>${esc(nota.cliente || '')} · Pendiente: <strong>${fmtUSD(pend)} USD</strong></p>
+    <p class="hint">Puede ser una parte o el total. El abono entra a la cuenta del método elegido.</p>
+    <form id="form-abono">
+      <div class="grid">
+        <label>Método *<select name="metodo">${METODOS_PAGO.map((m) => `<option value="${m.id}" ${m.id === ultimoMetodo() ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select></label>
+        <label>Monto USD *<input name="monto" inputmode="decimal" required value="${fmtCampo(pend)}"></label>
+      </div>
+      <div class="pago-bs" id="abono-bs" hidden>
+        <label>Monto en Bs<input name="bs" inputmode="decimal" placeholder="Ej: 46.500,00"></label>
+        <label>Tasa (Bs por 1 USD)<input name="tasa" inputmode="decimal" placeholder="Ej: 929,84"></label>
+        <button type="button" class="btn small ghost" id="abono-bcv">Tasa BCV</button>
+      </div>
+      <div class="grid">
+        <label>Fecha<input name="fecha" type="date" value="${hoyISO()}" required></label>
+        <label>Referencia<input name="ref" placeholder="Opcional"></label>
+      </div>
+      <p id="abono-msg" class="hint" style="color:var(--bad)"></p>
+      <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button class="btn primary">Registrar abono</button></div>
+    </form>`);
+  const f = $('#form-abono');
+  const enBs = () => esMetodoBs(f.metodo.value);
+  const calcular = (campo) => {
+    if (!enBs()) return;
+    const t = parseBs(f.tasa.value); if (t > 0) tasa = t;
+    if (campo === 'bs') bsManual = true;
+    if (campo === 'monto') bsManual = false;
+    if (campo === 'tasa' && tasa > 0) guardarTasa(tasa);
+    if (!(tasa > 0)) return;
+    const bs = parseBs(f.bs.value), usd = parseDec(f.monto.value);
+    if (bsManual && bs > 0) f.monto.value = fmtCampo(r2(bs / tasa));
+    else if (Number.isFinite(usd)) f.bs.value = fmtBs(r2(usd * tasa));
+  };
+  const traerBCV = async () => {
+    const b = $('#abono-bcv'); b.disabled = true; b.textContent = 'Buscando…';
+    const t = await tasaBCV();
+    b.disabled = false; b.textContent = 'Tasa BCV';
+    if (!t) { toast('No se pudo obtener la tasa BCV. Escríbela a mano.'); f.tasa.focus(); return; }
+    f.tasa.value = fmtBs(t); calcular('tasa');
+  };
+  const mostrarBs = () => {
+    $('#abono-bs').hidden = !enBs();
+    if (!enBs()) return;
+    if (tasa > 0 && !f.tasa.value) f.tasa.value = fmtBs(tasa);
+    calcular();
+    if (!(tasa > 0)) traerBCV();
+  };
+  f.metodo.onchange = mostrarBs;
+  f.addEventListener('input', (e) => { if (['monto', 'bs', 'tasa'].includes(e.target.name)) calcular(e.target.name); });
+  $('#abono-bcv').onclick = traerBCV;
+  mostrarBs();
+  setTimeout(() => f.monto.select(), 30);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    let monto = r2(parseDec(f.monto.value));
+    const msg = $('#abono-msg');
+    if (!(monto > 0)) { msg.textContent = 'Escribe un monto mayor que 0.'; return; }
+    const abono = { id: uid(), fecha: f.fecha.value || hoyISO(), metodo: f.metodo.value, monto, ref: f.ref.value.trim(), creado: new Date().toISOString(), por: quienSoy() };
+    if (enBs()) {
+      const bs = parseBs(f.bs.value), t = parseBs(f.tasa.value);
+      if (!(bs > 0) || !(t > 0)) { msg.textContent = 'Escribe el monto en Bs y la tasa, o pulsa «Tasa BCV».'; return; }
+      // Unos céntimos de más por el redondeo de la tasa se ajustan al pendiente
+      if (monto > pend && monto - pend <= TOLERANCIA_ABONO) monto = abono.monto = pend;
+      abono.montoBs = r2(bs); abono.tasa = Math.round(t * 10000) / 10000;
+    }
+    if (monto > pend + 0.005) { msg.textContent = `El abono supera lo pendiente (${fmtUSD(pend)} USD).`; return; }
+    const n = db.notas.find((x) => x.id === nota.id); if (!n) return;
+    (n.abonos || (n.abonos = [])).push(abono);
+    if (notaEdit?.id === n.id) notaEdit.abonos = JSON.parse(JSON.stringify(n.abonos));
+    try { localStorage.setItem(METODO_KEY, abono.metodo); } catch { /* sin almacenamiento */ }
+    cerrarModal();
+    await guardar();
+    pintarCobrar();
+    const resta = pendienteNota(n);
+    toast(resta > 0 ? `Abono de ${fmtUSD(monto)} USD registrado en ${nombreMetodo(abono.metodo)}. Quedan ${fmtUSD(resta)} USD.` : `Nota ${numNota(n.numero)} pagada por completo.`);
+  };
+}
+
+async function borrarAbono(notaId, abonoId) {
+  const n = db.notas.find((x) => x.id === notaId); const a = n?.abonos?.find((x) => x.id === abonoId); if (!a) return;
+  if (!await confirmar(`¿Eliminar el abono de ${fmtUSD(a.monto)} USD${detalleBs(a)} del ${fmtFecha(a.fecha)}?\n\nSale de la cuenta ${nombreMetodo(a.metodo)} y la nota ${numNota(n.numero)} vuelve a deberlo.`)) return;
+  n.abonos = n.abonos.filter((x) => x.id !== abonoId);
+  if (!n.abonos.length) delete n.abonos;
+  if (notaEdit?.id === n.id) notaEdit.abonos = n.abonos ? JSON.parse(JSON.stringify(n.abonos)) : undefined;
+  await guardar();
+  pintarCobrar();
+  toast('Abono eliminado');
+}
+
 // ===================== EVENTOS =====================
 function initNotas() {
   if (!db.notas) db.notas = [];
@@ -1161,6 +1377,26 @@ function initNotas() {
       toast('Retiro eliminado');
     }
   });
+  const tc = $('#tab-cobrar');
+  tc.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-cxc]'); if (!b) return;
+    const a = b.dataset.cxc;
+    const n = db.notas.find((x) => x.id === b.dataset.ntid); if (!n) return;
+    if (a === 'abonar') formAbono(n);
+    if (a === 'borrar-abono') borrarAbono(n.id, b.dataset.abid);
+    if (a === 'ver-nota') {
+      if (notaDirty && !await confirmarSinGuardar()) return;
+      notaDirty = false;
+      $('.tab[data-tab="notas"]').click();
+      notaEdit = clonarNota(n); notaDirty = false; pintarEditorNota(); window.scrollTo(0, 0);
+    }
+  });
+  tc.addEventListener('input', (e) => {
+    if (e.target.id !== 'cxc-buscar') return;
+    cxcFiltro.q = e.target.value; pintarCobrar();
+    const i = $('#cxc-buscar'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
+  });
+  tc.addEventListener('change', (e) => { if (e.target.id === 'cxc-pagadas') { cxcFiltro.pagadas = e.target.checked; pintarCobrar(); } });
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.cuenta')) e.target.click(); });
   ta.addEventListener('change', (e) => { if (e.target.id === 'adm-mes' && /^\d{4}-\d{2}$/.test(e.target.value)) { admMes = e.target.value; pintarAdmin(); } });
   window.addEventListener('beforeunload', (e) => { if (notaDirty) { e.preventDefault(); e.returnValue = ''; } });
