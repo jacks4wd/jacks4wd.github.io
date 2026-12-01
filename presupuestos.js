@@ -326,6 +326,7 @@ function pintarEditor() {
       </table>
       <div class="doc-add">
         <button type="button" class="btn small ghost" data-pact="fila">+ Agregar línea</button>
+        <button type="button" class="btn small ghost" data-pact="aceite">+ Aceite de motor</button>
         <small class="hint">Pulsa <strong>Enter</strong> en cualquier línea para agregar otra.</small>
       </div>
 
@@ -570,11 +571,29 @@ function agregarFila(focus = true) {
   actualizarTotales();
 }
 
+// Agrega una línea de aceite de motor elegida del catálogo (en litros; la cantidad se escribe después)
+async function agregarLineaAceite() {
+  const a = await elegirAceiteCatalogo(); if (!a) return;
+  leerEditor();
+  const nueva = { cant: NaN, unidad: 'Lts.', desc: textoLineaAceite(a), sku: '', precio: NaN };
+  const ultima = presEdit.items.at(-1);
+  // Si la última línea está vacía se reutiliza
+  if (ultima && !ultima.desc && !Number.isFinite(ultima.precio)) presEdit.items[presEdit.items.length - 1] = nueva; else presEdit.items.push(nueva);
+  presDirty = true;
+  pintarEditor();
+  const fila = $$('#pres-items tr').at(-1);
+  fila?.querySelector('[name="cant"]')?.focus();
+  toast('Escribe cuántos litros lleva y el precio por litro');
+}
+
 async function guardarPresupuesto(silencioso = false) {
   leerEditor();
   const p = presEdit;
   p.items = p.items.filter((it) => it.desc || Number.isFinite(it.precio));
   if (!p.items.length) { alert('Agrega al menos una línea con descripción o precio.'); p.items.push(itemVacio()); return false; }
+  // El aceite de motor lleva siempre la cantidad de litros
+  const sinLitros = p.items.filter((it) => typeof aceiteDeLinea === 'function' && aceiteDeLinea(it.desc) && !(it.cant > 0));
+  if (sinLitros.length) { alert(`Indica cuántos litros lleva: ${sinLitros.map((it) => it.desc).join(', ')}.`); pintarEditor(); return false; }
   p.actualizado = new Date().toISOString();
   const guardado = JSON.parse(JSON.stringify(p, (k, v) => (typeof v === 'number' && Number.isNaN(v) ? null : v)));
   if (presNuevo) {
@@ -854,6 +873,7 @@ function initPresupuestos() {
       case 'aprob-confirmar': await confirmarAprobacion(); break;
       case 'ver-reparacion': if (await confirmarSalida()) { presDirty = false; irSubtabPres('reparaciones'); abrirReparacion(presEdit.reparacionId); } break;
       case 'fila': agregarFila(); break;
+      case 'aceite': agregarLineaAceite(); break;
       case 'obs-condiciones': {
         const t = $('#form-pres [name="observaciones"]');
         if (t.value.includes(CONDICIONES_PREDETERMINADAS)) { toast('Las condiciones ya están incluidas'); break; }

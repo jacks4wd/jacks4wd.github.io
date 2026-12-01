@@ -274,6 +274,8 @@ function normalizarDatos(data) {
     else { r.motivoCorreccion = String(r.motivoCorreccion || '').slice(0, 500); r.corregidoPor = String(r.corregidoPor || '').slice(0, 100); r.fechaCorreccion = fecha(r.fechaCorreccion); }
   });
   d.presupuestos.forEach((p) => { p.ingresoId = id(p.ingresoId); if (p.noRegistrar !== true) delete p.noRegistrar; if (p.sinGarantia !== true) delete p.sinGarantia; });
+  // Aceite vendido para llevar: ese trabajo no genera servicio de cambio de aceite
+  [...d.presupuestos, ...d.reparaciones, ...(Array.isArray(d.notas) ? d.notas : [])].forEach((x) => { if (x && x.sinServicioAceite !== true) delete x.sinServicioAceite; });
   d.ingresos.forEach((x) => {
     x.vehiculoId = id(x.vehiculoId); x.presupuestoId = id(x.presupuestoId); x.reparacionId = id(x.reparacionId);
     x.fecha = fecha(x.fecha) || hoyISO();
@@ -1246,7 +1248,71 @@ function editarServicio(sid) {
 // pestaña Servicios (pidiendo el KM, obligatorio). Presupuesto, reparación y nota de entrega
 // de un mismo trabajo comparten un solo servicio: no se registra dos veces.
 const RE_CAMBIO_ACEITE = /cambio\s+de\s+aceite|aceite\s+(de\s+)?motor|servicio\s+de\s+aceite/i;
-const tieneCambioAceite = (items) => (items || []).some((it) => RE_CAMBIO_ACEITE.test(it?.desc || ''));
+// Aceites que NO son de motor (no generan servicio aunque vayan en litros)
+const RE_OTRO_ACEITE = /caja|diferencial|transmisi|hidr[aá]ul|\batf\b|direcci|freno|refrigerante|2\s*t\b|dos\s+tiempos|transfer/i;
+const compacto = (s) => norm(s).replace(/[^a-z0-9+]/g, '');
+// Aceite del catálogo que aparece en la descripción de una línea (marca + línea + viscosidad,
+// o al menos marca + viscosidad). Devuelve el aceite o null.
+function aceiteDeLinea(desc) {
+  const d = String(desc || '');
+  if (!d.trim() || RE_OTRO_ACEITE.test(d)) return null;
+  const t = compacto(d);
+  const tiene = (x) => x && t.includes(compacto(x));
+  return db.aceites.find((a) => tiene(a.marca) && tiene(a.linea) && tiene(a.viscosidad))
+    || db.aceites.find((a) => tiene(a.marca) && tiene(a.viscosidad)) || null;
+}
+const esLitros = (u) => /^l(ts?|itros?)?\.?$/i.test(String(u || '').trim());
+// Una línea es de cambio de aceite si lo dice, si es un aceite del catálogo, o si son litros de aceite de motor
+const esLineaAceite = (it) => {
+  const d = it?.desc || '';
+  if (RE_OTRO_ACEITE.test(d)) return false;
+  return RE_CAMBIO_ACEITE.test(d) || !!aceiteDeLinea(d) || (esLitros(it?.unidad) && /\baceite\b/i.test(d));
+};
+const tieneCambioAceite = (items) => (items || []).some(esLineaAceite);
+const textoLineaAceite = (a) => `Aceite ${a.marca} ${a.linea} ${a.viscosidad}${a.tipo ? ' ' + a.tipo : ''}`.replace(/\s+/g, ' ').trim();
+
+// Selector del catálogo de aceites para agregar una línea al presupuesto o reparación.
+// Devuelve el aceite elegido o null.
+function elegirAceiteCatalogo() {
+  let dlg = document.getElementById('modal-elegir-aceite');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'modal-elegir-aceite'; document.body.appendChild(dlg); }
+  const lista = [...db.aceites].sort((a, b) => `${a.marca} ${a.linea} ${a.viscosidad}`.localeCompare(`${b.marca} ${b.linea} ${b.viscosidad}`));
+  dlg.innerHTML = `<div class="elegir-aceite">
+    <h3>Agregar aceite de motor</h3>
+    <p class="hint">Elige el aceite. Se agrega como una línea en litros: escribe luego cuántos litros lleva.</p>
+    <input type="search" class="buscar-aceite" placeholder="Buscar marca, línea o viscosidad…" aria-label="Buscar aceite">
+    <div class="lista-aceites" role="listbox" aria-label="Aceites del catálogo">
+      ${lista.map((a) => `<button type="button" class="opcion-aceite" data-aid="${a.id}" data-buscar="${esc(compacto(`${a.marca} ${a.linea} ${a.viscosidad} ${a.tipo}`))}">
+        ${srcFoto(a) ? `<img src="${esc(srcFoto(a))}" alt="" loading="lazy">` : '<span class="sin-foto">—</span>'}
+        <span><strong>${esc(a.marca)} ${esc(a.linea)} ${esc(a.viscosidad)}</strong><small>${esc(a.tipo || '')}</small></span>
+      </button>`).join('') || '<p class="vacio">El catálogo de aceites está vacío. Agrégalos en Configuración → Catálogo de aceites.</p>'}
+    </div>
+    <div class="actions" style="margin-top:12px"><button type="button" class="btn ghost" data-ea="cancelar">Cancelar</button></div>
+  </div>`;
+  dlg.showModal();
+  const buscar = dlg.querySelector('.buscar-aceite');
+  buscar.focus();
+  buscar.oninput = () => {
+    // Ignora mayúsculas, espacios y guiones: "5w30" encuentra "5W-30", "xclean" encuentra "X-clean"
+    const palabras = norm(buscar.value).split(/\s+/).map(compacto).filter(Boolean);
+    dlg.querySelectorAll('.opcion-aceite').forEach((b) => (b.hidden = palabras.length > 0 && !palabras.every((w) => b.dataset.buscar.includes(w))));
+  };
+  return new Promise((resolve) => {
+    const fin = (a) => { dlg.close(); resolve(a || null); };
+    dlg.oncancel = (e) => { e.preventDefault(); fin(null); };
+    dlg.querySelector('[data-ea="cancelar"]').onclick = () => fin(null);
+    dlg.querySelectorAll('.opcion-aceite').forEach((b) => (b.onclick = () => fin(db.aceites.find((a) => a.id === b.dataset.aid))));
+  });
+}
+
+// "No registrar" (aceite vendido para llevar): se marca el documento y no se vuelve a pedir
+// para ese trabajo (ni en su reparación ni en su nota de entrega).
+const docsTodos = () => [...(db.presupuestos || []), ...(db.reparaciones || []), ...(db.notas || [])];
+function marcarSinServicioAceite(docId) {
+  docsTodos().filter((d) => d.id === docId).forEach((d) => (d.sinServicioAceite = true));
+  [typeof presEdit !== 'undefined' ? presEdit : null, typeof repEdit !== 'undefined' ? repEdit : null, typeof notaEdit !== 'undefined' ? notaEdit : null]
+    .forEach((e) => { if (e && e.id === docId) e.sinServicioAceite = true; });
+}
 
 // Ids de todos los documentos enlazados entre sí (presupuesto ↔ reparación ↔ notas de entrega)
 function idsDocsRelacionados(docId) {
@@ -1268,6 +1334,7 @@ const servicioDeDocs = (ids) => db.servicios.find((s) => (s.docIds || []).some((
 async function asegurarCambioAceite({ docId, items, vehiculoId, etiqueta, fecha }) {
   if (soloLectura() || !tieneCambioAceite(items)) return;
   const ids = idsDocsRelacionados(docId);
+  if (docsTodos().some((d) => ids.has(d.id) && d.sinServicioAceite)) return; // vendido para llevar
   const existente = servicioDeDocs(ids);
   if (existente) {
     if (!existente.docIds.includes(docId)) { existente.docIds.push(docId); await guardar(); }
@@ -1282,17 +1349,19 @@ async function asegurarCambioAceite({ docId, items, vehiculoId, etiqueta, fecha 
     return;
   }
   // Datos del aceite que se puedan deducir de las líneas (viscosidad y producto del catálogo)
-  const texto = (items || []).map((it) => it.desc || '').join(' ');
+  const lineasAceite = (items || []).filter(esLineaAceite);
+  const texto = lineasAceite.map((it) => it.desc || '').join(' ');
   const visc = (texto.match(/\b(0|5|10|15|20|25)\s*W\s*-?\s*(\d{2})\b/i) || []);
   const viscTxt = visc.length ? `${visc[1]}W-${visc[2]}` : '';
-  const ac = db.aceites.find((a) => norm(texto).includes(norm(a.marca)) && (!viscTxt || norm(a.viscosidad).replace(/\s/g, '') === norm(viscTxt)) && norm(texto).includes(norm(a.linea)))
+  const litros = lineasAceite.filter((it) => esLitros(it.unidad)).reduce((s, it) => s + (Number(it.cant) || 0), 0);
+  const ac = lineasAceite.map((it) => aceiteDeLinea(it.desc)).find(Boolean) || db.aceites.find((a) => norm(texto).includes(norm(a.marca)) && (!viscTxt || norm(a.viscosidad).replace(/\s/g, '') === norm(viscTxt)) && norm(texto).includes(norm(a.linea)))
     || db.aceites.find((a) => norm(texto).includes(norm(a.marca)) && viscTxt && norm(a.viscosidad).replace(/\s/g, '') === norm(viscTxt));
   const u = ultimoServicio(v.id);
   let dlg = document.getElementById('modal-aceite-auto');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'modal-aceite-auto'; document.body.appendChild(dlg); }
   dlg.innerHTML = `<form id="form-aceite-auto" novalidate>
     <h3>Registrar cambio de aceite</h3>
-    <p class="hint">El ${esc(etiqueta)} incluye un cambio de aceite. Se registrará en <strong>Servicios</strong> para ${esc(etiquetaVehiculo(v))}.${u ? `<br>Último cambio: ${fmtFecha(u.fecha)} a ${fmtKm(u.km)}.` : ''}</p>
+    <p class="hint">El ${esc(etiqueta)} incluye aceite de motor${litros ? ` (${fmtNum(litros)} L)` : ''}. Se registrará el cambio de aceite en <strong>Servicios</strong> para ${esc(etiquetaVehiculo(v))}.${u ? `<br>Último cambio: ${fmtFecha(u.fecha)} a ${fmtKm(u.km)}.` : ''}</p>
     <div class="grid">
       <label>Fecha *<input name="fecha" type="date" required value="${esc(fecha || hoyISO())}"></label>
       <label>KM actual *<input name="km" class="km" inputmode="numeric" required autocomplete="off"></label>
@@ -1303,7 +1372,9 @@ async function asegurarCambioAceite({ docId, items, vehiculoId, etiqueta, fecha 
     <h4 class="subtitulo">Aceite</h4>
     <div id="aceite-auto"></div>
     <p class="aviso-error" id="aceite-auto-error" role="alert" hidden></p>
-    <div class="actions" style="margin-top:12px">
+    <div class="actions acciones-aceite-auto" style="margin-top:12px">
+      <button type="button" class="btn ghost" data-aa="no-registrar" title="El aceite se vende para llevar: no se registra servicio para este trabajo">No registrar (venta para llevar)</button>
+      <span class="espacio"></span>
       <button type="button" class="btn ghost" data-aa="omitir">Ahora no</button>
       <button class="btn primary">Registrar servicio</button>
     </div>
@@ -1326,6 +1397,12 @@ async function asegurarCambioAceite({ docId, items, vehiculoId, etiqueta, fecha 
     const terminar = () => { dlg.close(); resolve(); };
     dlg.oncancel = (e) => { e.preventDefault(); terminar(); };
     f.querySelector('[data-aa="omitir"]').onclick = terminar;
+    f.querySelector('[data-aa="no-registrar"]').onclick = async () => {
+      marcarSinServicioAceite(docId);
+      await guardar();
+      toast('Sin servicio: el aceite queda como venta para llevar');
+      terminar();
+    };
     f.onsubmit = async (e) => {
       e.preventDefault();
       const err = (t, campo) => { const p = f.querySelector('#aceite-auto-error'); p.textContent = t; p.hidden = false; campo?.focus(); };

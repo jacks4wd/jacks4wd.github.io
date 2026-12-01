@@ -299,6 +299,7 @@ function pintarEditorRep() {
         </table>
         <div class="doc-add">
           <button type="button" class="btn small ghost" data-rep="agregar-item">+ Agregar ítem</button>
+          <button type="button" class="btn small ghost" data-rep="agregar-aceite">+ Aceite de motor</button>
           <small class="hint">Puedes modificar, agregar o quitar ítems y tocar su estado para cambiarlo entre Aprobado y Rechazado.</small>
         </div>`
       : `
@@ -333,7 +334,10 @@ function leerEditorRep() {
     r.items = filas.map((tr, i) => {
       const g = (n) => tr.querySelector(`[data-it="${n}"]`)?.value ?? '';
       const cant = parseDec(g('cant'));
-      return { cant: Number.isFinite(cant) ? cant : 1, unidad: g('unidad') || 'Und.', desc: g('desc').trim(), sku: g('sku').trim(), estado: r.items[i]?.estado || 'aprobado' };
+      const it = { unidad: g('unidad') || 'Und.', desc: g('desc').trim(), sku: g('sku').trim(), estado: r.items[i]?.estado || 'aprobado' };
+      // El aceite de motor no toma 1 por defecto: los litros se escriben siempre
+      const esAceite = typeof aceiteDeLinea === 'function' && aceiteDeLinea(it.desc);
+      return { cant: Number.isFinite(cant) ? cant : (esAceite ? 0 : 1), ...it };
     });
   }
   // Cliente (nueva reparación)
@@ -446,6 +450,8 @@ async function guardarReparacion(silencioso = false) {
     // En proceso: ítems, tipo, técnico, notas y nota de entrega son editables libremente
     const items = r.items.filter((it) => it.desc);
     if (!items.length) { alert('La reparación debe tener al menos un ítem.'); return false; }
+    const sinLitros = items.filter((it) => typeof aceiteDeLinea === 'function' && aceiteDeLinea(it.desc) && !(it.cant > 0));
+    if (sinLitros.length) { alert(`Indica cuántos litros lleva: ${sinLitros.map((it) => it.desc).join(', ')}.`); return false; }
     Object.assign(actual, { tecnico: r.tecnico, notas: r.notas, notaEntrega: r.notaEntrega, tipo: r.tipo || 'reparacion', items, actualizado: r.actualizado });
     repEdit = JSON.parse(JSON.stringify(actual));
   }
@@ -566,6 +572,18 @@ function initReparaciones() {
         leerEditorRep(); repEdit.items.push({ cant: 1, unidad: 'Und.', desc: '', sku: '', estado: 'aprobado' }); repDirty = true; pintarEditorRep();
         $$('#rep-items-edit [data-it="desc"]').at(-1)?.focus();
         break;
+      case 'agregar-aceite': {
+        const a = await elegirAceiteCatalogo(); if (!a) break;
+        leerEditorRep();
+        const ultima = repEdit.items.at(-1);
+        const nueva = { cant: 1, unidad: 'Lts.', desc: textoLineaAceite(a), sku: '', estado: 'aprobado' };
+        if (ultima && !ultima.desc) repEdit.items[repEdit.items.length - 1] = nueva; else repEdit.items.push(nueva);
+        repDirty = true; pintarEditorRep();
+        const c = $$('#rep-items-edit [data-it="cant"]').at(-1);
+        if (c) { c.value = ''; c.focus(); }
+        toast('Escribe cuántos litros lleva');
+        break;
+      }
       case 'quitar-item': leerEditorRep(); repEdit.items.splice(Number(b.closest('tr').dataset.ri), 1); repDirty = true; pintarEditorRep(); break;
       case 'cambiar-cliente':
         leerEditorRep(); Object.assign(repEdit, { vehiculoId: null, cliente: '', telefono: '', vehiculo: '' }); delete repEdit._otroDe; repDirty = true; pintarEditorRep(); break;
