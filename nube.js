@@ -241,7 +241,7 @@ const Nube = (() => {
   }
 
   // ---------- Interfaz ----------
-  const estadoListo = () => `Nube · ${perfil?.nombre || ''} (${esAdmin() ? 'administrador' : 'taller'})`;
+  const estadoListo = () => { const rol = esAdmin() ? 'administrador' : 'taller'; const nom = perfil?.nombre || ''; return `Nube · ${nom}${norm(nom) === norm(rol) ? '' : ` (${rol})`}`; };
 
   function aplicarRol() {
     document.body.classList.toggle('rol-taller', !esAdmin());
@@ -252,7 +252,7 @@ const Nube = (() => {
     if (!esAdmin() && typeof irSubtabPres === 'function') irSubtabPres('reparaciones');
     // Si el taller estaba en una pestaña restringida, volver al inicio
     const activa = $('.tab.active')?.dataset.tab;
-    if (!esAdmin() && ['recordatorios', 'config', 'clientes', 'notas', 'admin'].includes(activa)) irA('registros');
+    if (!esAdmin() && ['recordatorios', 'config', 'clientes', 'notas', 'admin', 'cobrar'].includes(activa)) irA('registros');
     if (typeof renderInicio === 'function') renderInicio();
   }
 
@@ -261,7 +261,7 @@ const Nube = (() => {
     let salir = $('#btn-salir');
     if (!salir) {
       const clave = document.createElement('button');
-      clave.id = 'btn-clave'; clave.className = 'btn small ghost solo-admin'; clave.textContent = 'Cambiar contraseña';
+      clave.id = 'btn-clave'; clave.className = 'btn small ghost solo-admin'; clave.innerHTML = '<span class="btn-txt-largo">Cambiar contraseña</span><span class="btn-txt-corto">Contraseña</span>'; clave.title = 'Cambiar contraseña';
       $('.storage').appendChild(clave);
       clave.onclick = cambiarContrasena;
       salir = document.createElement('button');
