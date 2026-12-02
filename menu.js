@@ -103,7 +103,7 @@
       t.querySelectorAll('tbody tr, tfoot tr').forEach((tr) => {
         let col = 0;
         [...tr.children].forEach((td, i) => {
-          const lbl = ths[col] || '';
+          const lbl = td.colSpan > 1 ? '' : (ths[col] || '');
           if (td.dataset.label !== lbl) td.dataset.label = lbl;
           td.classList.toggle('td-titulo', i === 0 && tr.parentElement.tagName === 'TBODY' && tr.children.length > 1);
           // Una celda sin título de columna y con botones es la de acciones

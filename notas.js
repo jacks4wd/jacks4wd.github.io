@@ -1334,10 +1334,10 @@ function resumenInicioHTML() {
       <button type="button" class="btn small ghost" data-ini-adm="resumen">Ver resumen completo</button>
     </div>
     <div class="tarjetas">
-      ${tarjetaHTML({ icono: 'factura', titulo: 'Total facturado', monto: r.total, clase: 'tj-cuenta', attrs: boton('data-ini-adm="facturado" title="Ver las notas de entrega del mes"'), pieTitulo: 'Notas cerradas:', pie: chip(`${r.notas} · ver detalle`) })}
-      ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia total', monto: r.ganancia, clase: 'tj-ok tj-cuenta', attrs: boton('data-ini-adm="resumen"'), pieTitulo: 'Margen:', pie: chip(`${pct(r.ganancia, r.total)} %`) })}
-      ${tarjetaHTML({ icono: 'llave', titulo: 'Mano de obra', monto: r.mo, clase: 'tj-cuenta', attrs: boton('data-ini-adm="resumen"'), pieTitulo: 'Técnicos (40 %):', pie: chip('$' + fmtUSD(r.comision)) })}
-      ${tarjetaHTML({ icono: 'banco', titulo: 'Por cobrar', monto: porCobrar, clase: 'tj-cuenta', attrs: boton('data-ini-adm="cobrar"'), pieTitulo: 'Clientes que deben:', pie: chip(deben.length) })}
+      ${tarjetaHTML({ icono: 'factura', titulo: 'Total facturado', monto: r.total, clase: 'tj-cuenta', attrs: boton('data-ini-adm="facturado" title="Ver las notas de entrega del mes"'), pie: chip(`${r.notas} nota${r.notas === 1 ? '' : 's'} · ver detalle`) })}
+      ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia total', monto: r.ganancia, clase: 'tj-ok tj-cuenta', attrs: boton('data-ini-adm="resumen"'), pie: chip(`Margen ${pct(r.ganancia, r.total)} %`) })}
+      ${tarjetaHTML({ icono: 'llave', titulo: 'Mano de obra', monto: r.mo, clase: 'tj-cuenta', attrs: boton('data-ini-adm="resumen"'), pie: chip('Técnicos $' + fmtUSD(r.comision)) })}
+      ${tarjetaHTML({ icono: 'banco', titulo: 'Por cobrar', monto: porCobrar, clase: 'tj-cuenta', attrs: boton('data-ini-adm="cobrar"'), pie: chip(`${deben.length} cliente${deben.length === 1 ? '' : 's'}`) })}
     </div>
   </div>`;
 }

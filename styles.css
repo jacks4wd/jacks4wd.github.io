@@ -1161,3 +1161,21 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
    la barra de botones y el buscador se quedan fijos a la izquierda */
 #pres-editor > :not(.doc), #rep-editor > :not(.doc) { position: sticky; left: 0; }
 @media screen and (max-width: 700px) { #pres-editor > .pres-toolbar { top: auto; } }
+
+/* ---------- Resumen administrativo en Inicio y detalle del facturado ---------- */
+.ini-admin { margin-top: 16px; }
+.ini-admin .form-head { margin-bottom: 4px; }
+.ini-admin .ini-tit { margin: 0; }
+#modal:has(.detalle-facturado) { width: min(920px, calc(100vw - 32px)); max-width: none; }
+.detalle-facturado { max-height: min(60vh, 560px); overflow-y: auto; }
+.detalle-facturado tfoot th { border-top: 2px solid var(--line-strong); }
+@media screen and (max-width: 767px) { .detalle-facturado { max-height: none; overflow: visible; } }
+@media screen and (max-width: 767px) {
+  .ini-admin .form-head { flex-wrap: nowrap; align-items: center; }
+  .ini-admin .form-head > .btn { width: auto; flex: none; }
+  .ini-admin .tarjetas { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ini-admin .tj-cuerpo { padding: 12px; }
+  .ini-admin .tj-monto { font-size: 1.3rem; }
+  .ini-admin .tj-titulo { font-size: 13px; gap: 6px; }
+  .ini-admin .tj-pie { padding: 8px 12px; }
+}
