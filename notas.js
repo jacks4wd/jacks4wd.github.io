@@ -288,7 +288,7 @@ function pintarNotas() {
     </div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th>Técnico</th><th>Origen</th><th class="num">Total USD</th><th class="num">Ganancia</th><th>Pago</th><th>Estado</th><th class="nota-acc">Acciones</th></tr></thead>
+        <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th class="num">Total USD</th><th class="num">Ganancia</th><th>Pago</th><th>Estado</th><th class="nota-acc">Acciones</th></tr></thead>
         <tbody>${lista.map((n) => {
           const t = totalesNota(n);
           return `<tr data-ntid="${n.id}">
@@ -296,13 +296,11 @@ function pintarNotas() {
             <td>${fmtFecha(n.fecha)}</td>
             <td>${esc(n.cliente || '—')}</td>
             <td>${esc(n.vehiculo || '—')}</td>
-            <td>${esc(n.tecnico || '—')}</td>
-            <td>${origenTexto(n)}</td>
             <td class="num"><strong>${fmtUSD(t.total)}</strong></td>
             <td class="num">${fmtUSD(t.ganancia)}</td>
             <td><small>${n.estado === 'cerrada' ? n.pagos.map((p) => esc(nombreMetodo(p.metodo))).join(' + ') : '—'}</small></td>
             <td><span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span></td>
-            <td class="nota-acc"><div class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>' : '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button><button class="btn tiny danger" data-ntl="eliminar" title="Eliminar nota"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/></svg> Eliminar</button></div></td>
+            <td class="nota-acc"><div class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>' : '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button><button class="btn tiny danger" data-ntl="eliminar" title="Eliminar nota" aria-label="Eliminar nota ${numNota(n.numero)}"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/></svg></button></div></td>
           </tr>`;
         }).join('')}</tbody>
       </table>
