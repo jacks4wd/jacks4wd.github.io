@@ -1,6 +1,7 @@
-/* Jacks4WD – Menú de secciones en teléfono y tablet (cajón lateral)
- * En computadora las secciones siguen como pestañas. Por debajo de 1024 px la misma lista
- * se abre como cajón desde el botón ☰, con la sesión, WhatsApp y ajustes al pie.
+/* Jacks4WD – Menú de secciones
+ * Computadora (≥ 1024 px): menú lateral fijo a la izquierda; ☰ lo pliega o lo vuelve a mostrar
+ * (se recuerda en este equipo). Teléfono y tablet: la misma lista se abre como cajón desde ☰.
+ * La sesión, WhatsApp y los ajustes viven siempre al pie del menú.
  */
 (function () {
   const mq = window.matchMedia('(max-width: 1023px)');
@@ -8,10 +9,11 @@
   const btn = document.getElementById('btn-menu');
   const velo = document.getElementById('menu-velo');
   const pie = document.getElementById('menu-pie');
-  const topbar = document.querySelector('.topbar');
   const storage = document.querySelector('.storage');
   if (!nav || !btn || !velo || !storage) return;
   let volverA = null;
+  const PLEGADO_KEY = 'jacks4wd-menu-plegado';
+  const plegado = () => { try { return localStorage.getItem(PLEGADO_KEY) === '1'; } catch { return false; } };
 
   const abierto = () => document.body.classList.contains('menu-abierto');
   function abrir() {
@@ -30,20 +32,32 @@
     setTimeout(() => { if (!abierto()) velo.hidden = true; }, 260);
     if (devolverFoco && volverA && document.contains(volverA)) volverA.focus({ preventScroll: true });
   }
+  // Computadora: plegar / mostrar el menú lateral
+  function aplicarPlegado(v) {
+    document.body.classList.toggle('menu-colapsado', v);
+    if (!mq.matches) { nav.inert = v; btn.setAttribute('aria-expanded', String(!v)); }
+    btn.setAttribute('aria-label', v || mq.matches ? 'Mostrar menú de secciones' : 'Ocultar menú de secciones');
+  }
 
-  // Teléfono/tablet: la sesión y los ajustes viven al pie del cajón; en computadora, en la cabecera
   function acomodar() {
+    if (storage.parentElement !== pie) pie.appendChild(storage);
     if (mq.matches) {
-      if (storage.parentElement !== pie) pie.appendChild(storage);
-      if (!abierto()) nav.inert = true;
+      document.body.classList.remove('menu-colapsado');
+      btn.setAttribute('aria-label', 'Abrir menú de secciones');
+      if (!abierto()) { nav.inert = true; btn.setAttribute('aria-expanded', 'false'); }
     } else {
-      if (storage.parentElement !== topbar) topbar.appendChild(storage);
-      nav.inert = false;
       cerrar(false);
+      velo.hidden = true;
+      aplicarPlegado(plegado());
     }
   }
 
-  btn.addEventListener('click', () => (abierto() ? cerrar() : abrir()));
+  btn.addEventListener('click', () => {
+    if (mq.matches) { abierto() ? cerrar() : abrir(); return; }
+    const v = !document.body.classList.contains('menu-colapsado');
+    try { localStorage.setItem(PLEGADO_KEY, v ? '1' : '0'); } catch { /* sin almacenamiento */ }
+    aplicarPlegado(v);
+  });
   velo.addEventListener('click', () => cerrar());
   document.getElementById('btn-menu-cerrar')?.addEventListener('click', () => cerrar());
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierto()) cerrar(); });
@@ -83,7 +97,15 @@
     if (b.dataset.rapido === 'presupuesto') ir('presupuestos', 'btn-nuevo-pres');
   });
 
-  mq.addEventListener ? mq.addEventListener('change', acomodar) : mq.addListener(acomodar);
+  // Al cruzar de computadora a tablet (o al girar la tablet) se acomoda sin animación
+  const alCambiar = () => {
+    document.body.classList.add('sin-transicion');
+    acomodar();
+    // Termina al instante cualquier animación del menú que haya disparado el cambio de tamaño
+    [nav, document.querySelector('main'), velo].forEach((el) => el?.getAnimations?.().forEach((a) => a.finish()));
+    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('sin-transicion')));
+  };
+  mq.addEventListener ? mq.addEventListener('change', alCambiar) : mq.addListener(alCambiar);
   acomodar();
   actualizar();
 })();

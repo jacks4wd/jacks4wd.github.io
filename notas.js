@@ -268,16 +268,14 @@ function pintarNotas() {
     .filter((n) => !notaFiltro.estado || n.estado === notaFiltro.estado)
     .filter((n) => !q || norm([numNota(n.numero), n.numero, n.cliente, n.telefono, n.vehiculo, n.tecnico, ...n.items.map((i) => i.desc)].join(' ')).includes(q))
     .sort((a, b) => (b.numero || 0) - (a.numero || 0));
-  return `<div class="card">
+  cont.innerHTML = `<div class="card">
     <div class="form-head">
       <div>
         <h2>Notas de entrega</h2>
-        <p class="hint" style="margin:0">Crea la nota a mano o con los ítems de una reparación o un presupuesto. Al cerrarla se registra el pago en las cuentas.</p>
+        <p class="hint" style="margin:0">Crea la nota a mano, o desde un presupuesto o una reparación con su botón «Crear nota de entrega». Al cerrarla se registra el pago en las cuentas.</p>
       </div>
       <div class="nota-nuevas">
         <button type="button" class="btn primary" data-nt="nueva">+ Nota manual</button>
-        <button type="button" class="btn ghost" data-nt="desde-rep">Desde reparación</button>
-        <button type="button" class="btn ghost" data-nt="desde-pres">Desde presupuesto</button>
       </div>
     </div>
     <div class="filtros">
