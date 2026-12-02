@@ -95,7 +95,7 @@
   const main = document.querySelector('main'); if (!main) return;
   const movil = window.matchMedia('(max-width: 767px)');
   function etiquetar() {
-    main.querySelectorAll('.table-wrap > table').forEach((t) => {
+    document.body.querySelectorAll('.table-wrap > table').forEach((t) => {
       if (t.closest('.doc, .doc-editor, .doc-print') || t.querySelector('tbody input, tbody textarea, tbody select')) { t.classList.remove('tabla-tarjetas'); return; }
       const ths = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
       if (ths.length < 3) return;
@@ -123,7 +123,7 @@
   }
   let pendiente = false;
   new MutationObserver(() => { if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; etiquetar(); }); })
-    .observe(main, { childList: true, subtree: true });
+    .observe(document.body, { childList: true, subtree: true });
   movil.addEventListener?.("change", etiquetar);
   etiquetar();
 })();

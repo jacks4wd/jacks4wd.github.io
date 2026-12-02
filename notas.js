@@ -244,7 +244,7 @@ let admMes = hoyISO().slice(0, 7);
 let admCuenta = null;   // cuenta abierta en detalle
 
 function abrirSeccionNotas(tab) {
-  if (tab === 'cobrar') { pintarCobrar(); return; }
+
   if (tab === 'admin') { admCuenta = null; pintarAdmin(); }
   else if (!notaDirty) { notaEdit = null; pintarNotas(); }
 }
@@ -254,7 +254,7 @@ function renderNotas() {
   if (!db.movimientos) db.movimientos = [];
   if (!notaDirty) pintarNotas();
   pintarAdmin();
-  pintarCobrar();
+  actualizarBadgeCobrar();
 }
 
 // ===================== LISTADO DE NOTAS =====================
@@ -268,7 +268,7 @@ function pintarNotas() {
     .filter((n) => !notaFiltro.estado || n.estado === notaFiltro.estado)
     .filter((n) => !q || norm([numNota(n.numero), n.numero, n.cliente, n.telefono, n.vehiculo, n.tecnico, ...n.items.map((i) => i.desc)].join(' ')).includes(q))
     .sort((a, b) => (b.numero || 0) - (a.numero || 0));
-  cont.innerHTML = `<div class="card">
+  return `<div class="card">
     <div class="form-head">
       <div>
         <h2>Notas de entrega</h2>
@@ -898,11 +898,45 @@ function moverMes(m, d) { const [y, mm] = m.split('-').map(Number); const x = ne
 
 function pintarAdmin() {
   const cont = $('#tab-admin'); if (!cont) return;
+  const deben = cuentasPorCobrar().filter((g) => g.pendiente > 0).length;
   cont.innerHTML = `<div class="subtabs">
       <button class="subtab ${admSub === 'resumen' ? 'active' : ''}" data-adm="resumen">Resumen del mes</button>
       <button class="subtab ${admSub === 'cuentas' ? 'active' : ''}" data-adm="cuentas">Cuentas</button>
+      <button class="subtab ${admSub === 'cobrar' ? 'active' : ''}" data-adm="cobrar">Cuentas por cobrar${deben ? ` <span class="badge">${deben}</span>` : ''}</button>
     </div>
-    <div id="adm-cuerpo">${admSub === 'resumen' ? resumenHTML() : admCuenta ? detalleCuentaHTML(admCuenta) : cuentasHTML()}</div>`;
+    <div id="adm-cuerpo">${admSub === 'resumen' ? resumenHTML() : admSub === 'cobrar' ? cobrarHTML() : admCuenta ? detalleCuentaHTML(admCuenta) : cuentasHTML()}</div>`;
+}
+
+// Detalle del total facturado: las notas cerradas del mes que lo forman
+function notasDelMes(mes) {
+  return (db.notas || []).filter((n) => n.estado === 'cerrada' && (n.fecha || '').startsWith(mes))
+    .sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || (a.numero || 0) - (b.numero || 0));
+}
+function detalleFacturado(mes) {
+  const notas = notasDelMes(mes);
+  const r = resumenMes(mes);
+  const pagoTxt = (n) => (n.pagos || []).map((p) => nombreMetodo(p.metodo)).join(' + ') || '—';
+  abrirModal(`
+    <h3>Total facturado · ${nombreMes(mes)}</h3>
+    <p>${notas.length} nota${notas.length === 1 ? '' : 's'} cerrada${notas.length === 1 ? '' : 's'} · <strong>${fmtUSD(r.total)} USD</strong> · ganancia <strong class="pos">${fmtUSD(r.ganancia)} USD</strong></p>
+    ${notas.length ? `<div class="table-wrap detalle-facturado"><table>
+      <thead><tr><th>Nota</th><th>Fecha</th><th>Cliente</th><th>Vehículo</th><th>Pago</th><th class="num">Total USD</th><th class="num">Ganancia</th></tr></thead>
+      <tbody>${notas.map((n) => { const t = totalesNota(n); return `<tr>
+        <td><button type="button" class="link" data-fact-nota="${n.id}">${numNota(n.numero)}</button></td>
+        <td>${fmtFecha(n.fecha)}</td><td>${esc(n.cliente || '—')}</td><td>${esc(n.vehiculo || '—')}</td><td>${esc(pagoTxt(n))}</td>
+        <td class="num"><strong>${fmtUSD(t.total)}</strong></td><td class="num pos">${fmtUSD(t.ganancia)}</td></tr>`; }).join('')}</tbody>
+      <tfoot><tr><th colspan="5">Total del mes</th><th class="num">${fmtUSD(r.total)}</th><th class="num">${fmtUSD(r.ganancia)}</th></tr></tfoot>
+    </table></div>` : '<p class="vacio">No hay notas cerradas en este mes.</p>'}
+    <div class="actions"><button type="button" class="btn primary" data-act="cerrar">Cerrar</button></div>`);
+  $('.detalle-facturado')?.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-fact-nota]'); if (!b) return;
+    const n = db.notas.find((x) => x.id === b.dataset.factNota); if (!n) return;
+    if (notaDirty && !await confirmarSinGuardar()) return;
+    cerrarModal();
+    notaDirty = false;
+    $('.tab[data-tab="notas"]').click();
+    notaEdit = clonarNota(n); notaDirty = false; pintarEditorNota(); window.scrollTo(0, 0);
+  });
 }
 
 // Íconos de las tarjetas (trazos simples, heredan el color)
@@ -954,7 +988,7 @@ function resumenHTML() {
     </div>
     ${tecSel !== null ? tecnicoDetalleHTML(tecSel) : ''}
     <div class="tarjetas">
-      ${tarjetaHTML({ icono: 'factura', titulo: 'Total facturado', monto: r.total, pieTitulo: 'Notas cerradas:', pie: chip(`${r.notas} nota${r.notas === 1 ? '' : 's'}`) })}
+      ${tarjetaHTML({ icono: 'factura', titulo: 'Total facturado', monto: r.total, clase: 'tj-cuenta', attrs: 'data-adm="facturado" role="button" tabindex="0" title="Ver las notas de entrega del mes"', pieTitulo: 'Notas cerradas:', pie: chip(`${r.notas} nota${r.notas === 1 ? '' : 's'} · ver detalle`) })}
       ${tarjetaHTML({ icono: 'caja', titulo: 'Costo', monto: r.costo, pieTitulo: 'Del facturado:', pie: chip(`${pct(r.costo, r.total)} %`) })}
       ${tarjetaHTML({ icono: 'llave', titulo: 'Mano de obra', monto: r.mo, pieTitulo: 'Técnicos (40 %):', pie: chip('$' + fmtUSD(r.comision)) })}
       ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia total', monto: r.ganancia, clase: 'tj-ok', sub: 'Facturado − costo − 40 % técnicos', pieTitulo: 'Margen:', pie: chip(`${pct(r.ganancia, r.total)} %`) })}
@@ -1127,11 +1161,20 @@ function cuentasPorCobrar() {
 
 let cxcFiltro = { q: '', pagadas: false };
 
+// Badge en la pestaña Administración: clientes que deben
+function actualizarBadgeCobrar() {
+  const n = cuentasPorCobrar().filter((g) => g.pendiente > 0).length;
+  const badge = $("#badge-cobrar"); if (badge) { badge.textContent = n; badge.hidden = !n; }
+}
+// Cuentas por cobrar vive como subpestaña de Administración
 function pintarCobrar() {
-  const cont = $('#tab-cobrar'); if (!cont) return;
+  actualizarBadgeCobrar();
+  if (admSub === "cobrar") pintarAdmin();
+}
+function cobrarHTML() {
   const todos = cuentasPorCobrar();
   const conDeuda = todos.filter((g) => g.pendiente > 0);
-  const badge = $('#badge-cobrar'); if (badge) { badge.textContent = conDeuda.length; badge.hidden = !conDeuda.length; }
+
   const totalPend = r2(conDeuda.reduce((a, g) => a + g.pendiente, 0));
   const q = norm(cxcFiltro.q).trim();
   const lista = todos
@@ -1157,7 +1200,7 @@ function pintarCobrar() {
       </div>
       ${(n.abonos || []).length ? `<ul class="cxc-abonos">${n.abonos.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).map((a) => abonoHTML(n, a)).join('')}</ul>` : ''}
     </div>`;
-  cont.innerHTML = `<div class="card">
+  return `<div class="card">
     <div class="form-head">
       <div>
         <h2>Cuentas por cobrar</h2>
@@ -1276,6 +1319,42 @@ async function borrarAbono(notaId, abonoId) {
   toast('Abono eliminado');
 }
 
+
+// ---------- Resumen administrativo en Inicio (solo administrador) ----------
+function resumenInicioHTML() {
+  const mes = hoyISO().slice(0, 7);
+  const r = resumenMes(mes);
+  const deben = cuentasPorCobrar().filter((g) => g.pendiente > 0);
+  const porCobrar = r2(deben.reduce((a, g) => a + g.pendiente, 0));
+  const chip = (t) => `<span class="tj-chip">${t}</span>`;
+  const boton = (attrs) => `${attrs} role="button" tabindex="0"`;
+  return `<div class="card ini-admin">
+    <div class="form-head">
+      <h3 class="ini-tit">Administración · ${nombreMes(mes)}</h3>
+      <button type="button" class="btn small ghost" data-ini-adm="resumen">Ver resumen completo</button>
+    </div>
+    <div class="tarjetas">
+      ${tarjetaHTML({ icono: 'factura', titulo: 'Total facturado', monto: r.total, clase: 'tj-cuenta', attrs: boton('data-ini-adm="facturado" title="Ver las notas de entrega del mes"'), pieTitulo: 'Notas cerradas:', pie: chip(`${r.notas} · ver detalle`) })}
+      ${tarjetaHTML({ icono: 'sube', titulo: 'Ganancia total', monto: r.ganancia, clase: 'tj-ok tj-cuenta', attrs: boton('data-ini-adm="resumen"'), pieTitulo: 'Margen:', pie: chip(`${pct(r.ganancia, r.total)} %`) })}
+      ${tarjetaHTML({ icono: 'llave', titulo: 'Mano de obra', monto: r.mo, clase: 'tj-cuenta', attrs: boton('data-ini-adm="resumen"'), pieTitulo: 'Técnicos (40 %):', pie: chip('$' + fmtUSD(r.comision)) })}
+      ${tarjetaHTML({ icono: 'banco', titulo: 'Por cobrar', monto: porCobrar, clase: 'tj-cuenta', attrs: boton('data-ini-adm="cobrar"'), pieTitulo: 'Clientes que deben:', pie: chip(deben.length) })}
+    </div>
+  </div>`;
+}
+function initResumenInicio() {
+  const ini = $('#tab-inicio'); if (!ini) return;
+  const ir = (e) => {
+    const b = e.target.closest('[data-ini-adm]'); if (!b) return;
+    const a = b.dataset.iniAdm;
+    if (a === 'facturado') { detalleFacturado(hoyISO().slice(0, 7)); return; }
+    admMes = hoyISO().slice(0, 7); admCuenta = null; admSub = a;
+    $('.tab[data-tab="admin"]').click();
+    pintarAdmin(); window.scrollTo(0, 0);
+  };
+  ini.addEventListener('click', ir);
+  ini.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-ini-adm][role="button"]')) { e.preventDefault(); ir(e); } });
+}
+
 // ===================== EVENTOS =====================
 function initNotas() {
   if (!db.notas) db.notas = [];
@@ -1356,7 +1435,8 @@ function initNotas() {
     const a = b.dataset.adm;
     if (a === 'tec') { admTec = admTec === b.dataset.tec ? null : b.dataset.tec; admSemana = null; pintarAdmin(); return; }
     if (a === 'semana') { admSemana = admSemana === b.dataset.lunes ? null : b.dataset.lunes; pintarAdmin(); return; }
-    if (a === 'resumen' || a === 'cuentas') { admSub = a; admCuenta = null; pintarAdmin(); }
+    if (a === 'resumen' || a === 'cuentas' || a === 'cobrar') { admSub = a; admCuenta = null; pintarAdmin(); }
+    if (a === 'facturado') { detalleFacturado(admMes); return; }
     if (a === 'mes-prev') { admMes = moverMes(admMes, -1); pintarAdmin(); }
     if (a === 'mes-next') { admMes = moverMes(admMes, 1); pintarAdmin(); }
     if (a === 'retirar') { e.stopPropagation(); formRetiro(b.dataset.cuenta); }
@@ -1377,7 +1457,7 @@ function initNotas() {
       toast('Retiro eliminado');
     }
   });
-  const tc = $('#tab-cobrar');
+  const tc = ta; // Cuentas por cobrar es una subpestaña de Administración
   tc.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-cxc]'); if (!b) return;
     const a = b.dataset.cxc;
@@ -1397,9 +1477,11 @@ function initNotas() {
     const i = $('#cxc-buscar'); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
   });
   tc.addEventListener('change', (e) => { if (e.target.id === 'cxc-pagadas') { cxcFiltro.pagadas = e.target.checked; pintarCobrar(); } });
-  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.cuenta')) e.target.click(); });
+  ta.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tj-cuenta')) { e.preventDefault(); e.target.click(); } });
   ta.addEventListener('change', (e) => { if (e.target.id === 'adm-mes' && /^\d{4}-\d{2}$/.test(e.target.value)) { admMes = e.target.value; pintarAdmin(); } });
   window.addEventListener('beforeunload', (e) => { if (notaDirty) { e.preventDefault(); e.returnValue = ''; } });
+  initResumenInicio();
+  if (typeof renderInicio === 'function') renderInicio(); // muestra el resumen administrativo en Inicio
   renderNotas();
 }
 

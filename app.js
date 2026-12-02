@@ -1530,6 +1530,7 @@ function renderInicio() {
       ${tile(repProceso, repProceso === 1 ? 'reparación en proceso' : 'reparaciones en proceso', 'naranja', 'presupuestos')}
       ${tile(revAbiertas, revAbiertas === 1 ? 'revisión abierta' : 'revisiones abiertas', 'gris', 'revisiones')}
     </div>
+    ${admin && typeof resumenInicioHTML === 'function' ? resumenInicioHTML() : ''}
     <div class="ini-cols">
       <div class="card">
         <h3 class="ini-tit">Próximas citas <small>(7 días)</small></h3>
