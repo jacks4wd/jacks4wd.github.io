@@ -1201,7 +1201,10 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
 /* Editores de documentos: si la hoja es más ancha que la pantalla, solo la hoja se desliza;
    la barra de botones y el buscador se quedan fijos a la izquierda */
 #pres-editor > :not(.doc), #rep-editor > :not(.doc) { position: sticky; left: 0; }
-@media screen and (max-width: 700px) { #pres-editor > .pres-toolbar { top: auto; } }
+/* La barra de botones del editor se queda debajo de la barra superior (no detrás de ella);
+   en el celular no se fija: con tantos botones ocuparía media pantalla y taparía "Culminado" */
+@media screen { #pres-editor > .pres-toolbar, #rep-editor > .pres-toolbar { top: 68px; } }
+@media screen and (max-width: 700px) { #pres-editor > .pres-toolbar, #rep-editor > .pres-toolbar { top: auto; } }
 
 /* ---------- Resumen administrativo en Inicio y detalle del facturado ---------- */
 .ini-admin { margin-top: 16px; }
@@ -1312,3 +1315,15 @@ h3, .ini-tit { font-size: var(--fs-md); }
 .u-fw400 { font-weight: 400 !important; }
 .u-fs-075 { font-size: .75em !important; }
 .u-error { color: var(--bad) !important; }
+
+/* ---------- Notas de entrega: estado como punto junto al número (no lo tapa la columna fija) ---------- */
+.nota-num { white-space: nowrap; }
+.punto-estado { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+.punto-estado.abierta { background: var(--warn); }
+.punto-estado.cerrada { background: var(--ok); }
+.leyenda-estado { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.leyenda-estado .punto-estado { margin: 0 2px 0 8px; }
+/* Pago semanal al técnico: botón Pagar / estado pagado debajo de cada semana */
+.semana-pago-acc { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 6px 12px 10px; }
+.semana-pago-acc:empty { display: none; }
+.semana-pagado { font-size: 14px; font-weight: 600; color: var(--text-2); }
