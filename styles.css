@@ -1176,7 +1176,7 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
   .ini-admin .form-head > .btn { width: auto; flex: none; }
   .ini-admin .tarjetas { grid-template-columns: 1fr 1fr; gap: 8px; }
   .ini-admin .tj-cuerpo { padding: 12px; }
-  .ini-admin .tj-monto { font-size: 1.3rem; }
+  .ini-admin .tj-monto { font-size: var(--fs-lg); }
   .ini-admin .tj-titulo { font-size: 13px; gap: 6px; }
   .ini-admin .tj-pie { padding: 8px 12px; }
 }
@@ -1202,3 +1202,69 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
 }
 @media screen and (min-width: 1024px) and (prefers-reduced-motion: reduce) { main { transition: none; } }
 body.sin-transicion .tabs, body.sin-transicion main, body.sin-transicion .menu-velo { transition: none !important; }
+
+/* =====================================================================
+   Sistema visual unificado (auditoría): escala de texto, botones y tarjetas
+   ===================================================================== */
+:root {
+  --fs-xs: 12px;   /* etiquetas de tabla, chips */
+  --fs-sm: 13px;   /* textos secundarios, botones pequeños */
+  --fs-base: 15px; /* cuerpo */
+  --fs-md: 16px;   /* títulos de tarjeta */
+  --fs-lg: 18px;   /* títulos de sección (h2) */
+  --fs-xl: 22px;   /* cifras y saludo */
+  --radius-btn: 8px;
+}
+h2 { font-size: var(--fs-lg); }
+h3, .ini-tit { font-size: var(--fs-md); }
+
+/* Botones: tres tamaños con altura fija, en una sola línea */
+.btn { min-height: 38px; padding: 8px 16px; font-size: 14px; line-height: 1.2; white-space: nowrap; justify-content: center; border-radius: var(--radius-btn); }
+.btn.small { min-height: 32px; padding: 5px 12px; font-size: var(--fs-sm); }
+.btn.tiny { min-height: 28px; min-width: 28px; padding: 4px 8px; font-size: var(--fs-xs); }
+.form-head > .btn, .nota-nuevas .btn { flex: none; }
+.form-head > .nota-nuevas { flex: none; }
+.accesos .btn { border-radius: var(--radius-btn); }
+@media screen and (min-width: 1024px) {
+  .accesos .btn { min-height: 38px; padding: 8px 16px; font-size: 14px; }
+}
+
+/* Inicio: saludo sobrio (el logo ya está en la barra superior) */
+.ini-hero { background: none; color: var(--text); border: 0; box-shadow: none; padding: 4px 2px 0; margin-bottom: 14px; }
+.ini-hero .ini-logo { display: none; }
+.ini-saludo { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.01em; }
+.ini-fecha { opacity: 1; color: var(--muted); font-size: 14px; }
+
+/* Contadores de Inicio: etiqueta arriba, cifra moderada debajo */
+.ini-tiles { gap: 10px; margin-bottom: 14px; }
+.ini-tile { flex-direction: column-reverse; justify-content: flex-end; gap: 4px; padding: 12px 14px; transition: border-color .15s; }
+.ini-tile:hover { transform: none; border-color: var(--primary-borde); }
+.ini-tile strong { font-size: var(--fs-xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ini-tile span { font-size: var(--fs-sm); }
+.ini-dia b { font-size: var(--fs-lg); }
+.ini-cuando { font-size: var(--fs-sm); }
+
+/* Tarjetas de montos (Inicio, resumen, cuentas) */
+.tj { border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 15, 16, .05); }
+.tj-cuerpo { padding: 14px 16px 12px; gap: 6px; }
+.tj-titulo { font-size: 14px; gap: 8px; }
+.tj-icono { width: 24px; height: 24px; }
+.tj-icono svg { width: 14px; height: 14px; }
+.tj-monto { font-size: var(--fs-xl); font-weight: 600; }
+.tj-pie { padding: 8px 16px 12px; gap: 6px; }
+.tj-chip { font-size: var(--fs-xs); padding: 4px 10px; }
+
+/* Cuentas por cobrar: historial de abonos sin barra lateral */
+.cxc-abonos { border-left: 0; padding: 8px 12px; background: var(--surface-alt); border-radius: 8px; }
+.cxc-cliente-head h3 { font-size: var(--fs-md); }
+.cxc-total strong { font-size: var(--fs-lg); }
+.cxc-total span, .cxc-cifras dt { font-size: var(--fs-xs); }
+/* Pantallas táctiles: los botones mantienen 44 px para el dedo */
+@media (pointer: coarse) {
+  .btn, .btn.small, .btn.tiny { min-height: 44px; }
+  .btn.tiny, .btn.small { min-width: 44px; }
+}
+.ini-tile span { display: block; } .ini-tile span::first-letter { text-transform: uppercase; }
+/* Lista de notas: vehículo y forma de pago pueden ir en dos líneas para no desbordar la tabla */
+#tab-notas td:nth-child(4), #tab-notas td:nth-child(7) { white-space: normal; min-width: 120px; }
+#tab-notas td:nth-child(7) small { font-size: var(--fs-sm); }
