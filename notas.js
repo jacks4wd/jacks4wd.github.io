@@ -139,6 +139,10 @@ function movimientosCuenta(cuenta) {
       texto: `Abono a nota ${numNota(n.numero)}${n.cliente ? ' · ' + n.cliente : ''}`, vehiculo: n.vehiculo || '', ref: a.ref || '', notaId: n.id, abonoId: a.id,
     });
   }));
+  (db.movimientos || []).filter((m) => m.tipo === 'deposito' && m.cuenta === cuenta).forEach((m) => {
+    const sinBs = enBs && !(m.montoBs > 0);
+    movs.push({ tipo: 'ingreso', deposito: true, fecha: m.fecha, orden: m.creado || '', monto: enBs ? (sinBs ? 0 : r2(m.montoBs)) : r2(m.monto), usd: r2(m.monto), sinBs, texto: m.motivo || 'Saldo añadido', por: m.por || '', id: m.id });
+  });
   (db.movimientos || []).filter((m) => m.tipo === 'retiro' && m.cuenta === cuenta).forEach((m) => {
     const sinBs = enBs && !(m.montoBs > 0);
     movs.push({ tipo: 'retiro', fecha: m.fecha, orden: m.creado || '', monto: enBs ? (sinBs ? 0 : -r2(m.montoBs)) : -r2(m.monto), usd: -r2(m.monto), sinBs, texto: m.motivo || 'Retiro', por: m.por || '', id: m.id });
@@ -215,6 +219,7 @@ function normalizarNotas(d, { id, fecha, num, lista }) {
     // Abonos a la parte a crédito (cuentas por cobrar); cada uno entra a una cuenta
     n.abonos = lista(n.abonos).slice(0, 200).filter((a) => metodos.includes(a.metodo) && num(a.monto) > 0).map((a) => {
       const x = { id: id(a.id) || uid(), fecha: fecha(a.fecha) || hoyISO(), metodo: a.metodo, monto: r2(num(a.monto)), ref: txt(a.ref, 120), creado: txt(a.creado, 40), por: txt(a.por, 100) };
+      if (id(a.cobroId)) x.cobroId = id(a.cobroId); // abonos registrados juntos en un mismo cobro
       const bs = num(a.montoBs), tasa = num(a.tasa);
       if (esMetodoBs(a.metodo) && bs > 0 && tasa > 0) { x.montoBs = r2(bs); x.tasa = Math.round(tasa * 10000) / 10000; }
       return x;
@@ -222,12 +227,12 @@ function normalizarNotas(d, { id, fecha, num, lista }) {
     if (!n.abonos.length) delete n.abonos;
     return n;
   });
-  d.movimientos = lista(d.movimientos).filter((m) => m.tipo === 'retiro' && metodos.includes(m.cuenta)).map((m) => {
+  d.movimientos = lista(d.movimientos).filter((m) => ['retiro', 'deposito'].includes(m.tipo) && metodos.includes(m.cuenta)).map((m) => {
     const x = {
-      id: m.id, tipo: 'retiro', cuenta: m.cuenta, monto: r2(Math.max(0, num(m.monto) ?? 0)),
+      id: m.id, tipo: m.tipo, cuenta: m.cuenta, monto: r2(Math.max(0, num(m.monto) ?? 0)),
       fecha: fecha(m.fecha) || hoyISO(), motivo: txt(m.motivo, 300), creado: txt(m.creado, 40), por: txt(m.por, 100),
     };
-    const bs = num(m.montoBs); if (esMetodoBs(m.cuenta) && bs > 0) x.montoBs = r2(bs); // retiro en bolívares
+    const bs = num(m.montoBs); if (esMetodoBs(m.cuenta) && bs > 0) x.montoBs = r2(bs); // retiro o saldo en bolívares
     return x;
   });
 }
@@ -298,7 +303,7 @@ function pintarNotas() {
             <td>${esc(n.vehiculo || '—')}</td>
             <td class="num"><strong>${fmtUSD(t.total)}</strong></td>
             <td class="num">${fmtUSD(t.ganancia)}</td>
-            <td><small>${n.estado === 'cerrada' ? n.pagos.map((p) => esc(nombreMetodo(p.metodo))).join(' + ') : '—'}</small></td>
+            <td>${pagoNotaHTML(n)}</td>
             <td><span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span></td>
             <td class="nota-acc"><div class="acciones-fila"><button class="btn tiny ghost" data-ntl="abrir" title="Abrir">${n.estado === 'cerrada' ? '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>' : '<svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'}</button><button class="btn tiny ghost" data-ntl="pdf">PDF</button><button class="btn tiny danger" data-ntl="eliminar" title="Eliminar nota" aria-label="Eliminar nota ${numNota(n.numero)}"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/></svg></button></div></td>
           </tr>`;
@@ -307,6 +312,18 @@ function pintarNotas() {
     </div>
     ${lista.length ? '' : `<p class="vacio">${(db.notas || []).length ? 'Ninguna nota coincide con la búsqueda.' : 'Aún no hay notas de entrega.'}</p>`}
   </div>`;
+}
+
+// Columna «Pago» de la lista: métodos de la nota y, si fue a crédito, cuánto se debe o cómo se cobró
+const metodosAbonos = (n) => [...new Set((n.abonos || []).map((a) => nombreMetodo(a.metodo)))].join(' + ');
+function pagoNotaHTML(n) {
+  if (n.estado !== 'cerrada') return '<small>—</small>';
+  const base = `<small>${n.pagos.map((p) => esc(nombreMetodo(p.metodo))).join(' + ')}</small>`;
+  if (!(creditoNota(n) > 0)) return base;
+  const pend = pendienteNota(n); const ab = totalAbonos(n);
+  if (pend > 0) return `${base}<br><small class="neg"><strong>Debe ${fmtUSD(pend)}</strong>${ab > 0 ? ` · abonó ${fmtUSD(ab)} (${esc(metodosAbonos(n))})` : ''}</small>`;
+  const ult = (n.abonos || []).map((a) => a.fecha).sort().at(-1);
+  return `${base}<br><small class="pos"><strong>Cobrado</strong> ${ult ? fmtFecha(ult) + ' · ' : ''}${esc(metodosAbonos(n))}</small>`;
 }
 
 const origenTexto = (n) => (n.origen ? (n.origen.tipo === 'reparacion' ? 'Reparación ' : 'Presupuesto ') + numNota(n.origen.numero) : 'Manual');
@@ -502,7 +519,7 @@ function pintarEditorNota() {
       ${cerrada ? `<div class="doc-obs">
         <div class="lbl">Forma de pago · cerrada el ${fmtFecha(n.fechaCierre)}${n.cerradoPor ? ' por ' + esc(n.cerradoPor) : ''}</div>
         <div class="obs-texto">${n.pagos.map((p) => `${esc(nombreMetodo(p.metodo))}: <strong>${fmtUSD(p.monto)} USD</strong>${esc(detalleBs(p))}${p.ref ? ' · Ref. ' + esc(p.ref) : ''}`).join('<br>')}
-        ${creditoNota(n) > 0 ? `<br><span class="hint">Abonado ${fmtUSD(totalAbonos(n))} USD · ${pendienteNota(n) > 0 ? `<strong class="neg">pendiente ${fmtUSD(pendienteNota(n))} USD</strong> (en Cuentas por cobrar)` : '<strong class="pos">crédito pagado</strong>'}</span>` : ''}</div>
+        ${creditoNota(n) > 0 ? `<br><span class="hint">Abonado ${fmtUSD(totalAbonos(n))} USD${totalAbonos(n) > 0 ? ` (${esc(metodosAbonos(n))})` : ''} · ${pendienteNota(n) > 0 ? `<strong class="neg">pendiente ${fmtUSD(pendienteNota(n))} USD</strong> (en Cuentas por cobrar)` : '<strong class="pos">crédito pagado</strong>'}</span>` : ''}</div>
       </div>` : ''}
       <div class="doc-obs">
         <div class="lbl">Notas internas (no salen en el PDF)</div>
@@ -719,7 +736,7 @@ async function cerrarNota() {
     const tasa = await tasaBCV();
     if (b) { b.disabled = false; b.textContent = 'Tasa BCV'; }
     if (!tasa) { toast('No se pudo obtener la tasa BCV. Escríbela a mano.'); fila?.querySelector('[data-pg="tasa"]')?.focus(); return; }
-    const filaActual = $$('#pagos-lista .pago-fila')[Number(fila.dataset.pi)]; if (!filaActual) return;
+    const filaActual = $$('#pagos-lista .pago-fila')[Number(fila.dataset.pi)]; if (!filaActual?.querySelector('[data-pg="tasa"]')) return;
     filaActual.querySelector('[data-pg="tasa"]').value = fmtBs(tasa);
     leer(); recalcularBs(filaActual, 'tasa'); estado();
     toast(`Tasa BCV: ${fmtBs(tasa)} Bs por USD`);
@@ -1053,7 +1070,7 @@ function tarjetasCuentasHTML(r = resumenMes(hoyISO().slice(0, 7))) {
       icono: 'banco', titulo: m.n, monto: saldoCuenta(m.id), moneda: monedaCuenta(m.id), clase: 'tj-cuenta', attrs: `data-cuenta="${m.id}" role="button" tabindex="0"`,
       sub: `Total disponible${pend ? ` · <span class="aviso-bs">${pend} movimiento(s) sin monto en Bs</span>` : ''}`,
       pieTitulo: `Cobrado en ${nombreMes(admMes).split(' ')[0].toLowerCase()}:`,
-      pie: `<span class="tj-chip">${enBs ? `${fmtBs(r.metodosBs?.[m.id] || 0)} Bs` : `$${fmtUSD(r.metodos[m.id] || 0)}`}</span><button type="button" class="tj-chip tj-accion" data-adm="retirar" data-cuenta="${m.id}">Retirar saldo</button>`,
+      pie: `<span class="tj-chip">${enBs ? `${fmtBs(r.metodosBs?.[m.id] || 0)} Bs` : `$${fmtUSD(r.metodos[m.id] || 0)}`}</span><button type="button" class="tj-chip tj-accion" data-adm="depositar" data-cuenta="${m.id}">+ Añadir</button><button type="button" class="tj-chip tj-accion" data-adm="retirar" data-cuenta="${m.id}">Retirar</button>`,
     });
   }).join('')}</div>`;
 }
@@ -1061,7 +1078,7 @@ function tarjetasCuentasHTML(r = resumenMes(hoyISO().slice(0, 7))) {
 function cuentasHTML() {
   return `<div class="card">
     <h2>Cuentas</h2>
-    <p class="hint">Cada método de pago es una cuenta. El total disponible suma los pagos de las notas cerradas y resta los retiros. Toca una cuenta para ver sus movimientos.</p>
+    <p class="hint">Cada método de pago es una cuenta. El total disponible suma los pagos de las notas, los cobros de crédito y el saldo añadido a mano, y resta los retiros. Toca una cuenta para ver sus movimientos.</p>
     ${tarjetasCuentasHTML(resumenMes(admMes))}
   </div>`;
 }
@@ -1076,7 +1093,8 @@ function detalleCuentaHTML(cuenta) {
     <div class="form-head">
       <div><h2>${esc(nombreMetodo(cuenta))}</h2><p class="hint u-m0">Saldo actual: <strong class="${s < 0 ? 'neg' : ''}">${fmtMontoCuenta(cuenta, s)}</strong></p></div>
       <div class="nota-nuevas">
-        <button type="button" class="btn primary" data-adm="retirar" data-cuenta="${cuenta}">Retirar saldo</button>
+        <button type="button" class="btn primary" data-adm="depositar" data-cuenta="${cuenta}">+ Añadir saldo</button>
+        <button type="button" class="btn ghost" data-adm="retirar" data-cuenta="${cuenta}">Retirar saldo</button>
         <button type="button" class="btn small ghost" data-adm="cuentas">← Todas las cuentas</button>
       </div>
     </div>
@@ -1085,13 +1103,13 @@ function detalleCuentaHTML(cuenta) {
       <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Ingreso ${monedaCuenta(cuenta)}</th><th class="num">Retiro ${monedaCuenta(cuenta)}</th><th class="num">Saldo ${monedaCuenta(cuenta)}</th><th></th></tr></thead>
       <tbody>${movs.map((m, i) => `<tr>
         <td>${fmtFecha(m.fecha)}</td>
-        <td>${m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${enBs && !m.sinBs ? `<br><small class="hint">${fmtUSD(m.usd)} USD a ${fmtBs(m.tasa)}</small>` : ''}${m.vehiculo ? `<br><small class="hint"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5Z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/></svg> ${esc(m.vehiculo)}</small>` : ''}${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
+        <td>${m.deposito ? `Saldo añadido: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}` : m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${enBs && !m.sinBs ? `<br><small class="hint">${fmtUSD(m.usd)} USD a ${fmtBs(m.tasa)}</small>` : ''}${m.vehiculo ? `<br><small class="hint"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5Z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/></svg> ${esc(m.vehiculo)}</small>` : ''}${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
         ${m.sinBs
           ? `<td class="num" colspan="2"><span class="aviso-bs">${fmtUSD(Math.abs(m.usd))} USD · sin monto en Bs</span><br><button type="button" class="btn tiny ghost" data-adm="completar-bs" data-mi="${i}">Completar Bs</button></td>`
           : `<td class="num pos">${m.monto > 0 ? f(m.monto) : ''}</td>
         <td class="num neg">${m.monto < 0 ? f(-m.monto) : ''}</td>`}
         <td class="num"><strong>${f(m.saldo)}</strong></td>
-        <td>${m.tipo === 'retiro' ? `<button type="button" class="btn tiny ghost" data-adm="borrar-retiro" data-mid="${m.id}" title="Eliminar retiro">✕</button>` : ''}</td>
+        <td>${m.tipo === 'retiro' || m.deposito ? `<button type="button" class="btn tiny ghost" data-adm="borrar-retiro" data-mid="${m.id}" title="Eliminar movimiento" aria-label="Eliminar movimiento">✕</button>` : ''}</td>
       </tr>`).join('')}</tbody>
     </table></div>
     ${movs.length ? '' : '<p class="vacio">Esta cuenta todavía no tiene movimientos.</p>'}
@@ -1127,6 +1145,37 @@ function formRetiro(cuenta) {
     cerrarModal();
     await guardar();
     toast(`Retiro de ${fmtMontoCuenta(cuenta, monto)} registrado en ${nombreMetodo(cuenta)}`);
+  };
+}
+
+// Añadir saldo a una cuenta a mano (saldo inicial, dinero que entró por fuera de una nota, ajuste).
+// Sube el saldo de la cuenta pero NO cuenta como venta ni cambia las ganancias del resumen.
+function formDeposito(cuenta) {
+  const enBs = esMetodoBs(cuenta);
+  abrirModal(`
+    <h3>Añadir saldo · ${esc(nombreMetodo(cuenta))}</h3>
+    <p>Saldo actual: <strong>${fmtMontoCuenta(cuenta, saldoCuenta(cuenta))}</strong></p>
+    <p class="hint">Para el saldo inicial de la cuenta o dinero que entró sin una nota de entrega. No cuenta como venta ni cambia las ganancias.</p>
+    <form id="form-deposito">
+      <div class="grid">
+        <label>Monto ${enBs ? 'Bs' : 'USD'} *<input name="monto" inputmode="decimal" required placeholder="${enBs ? 'Ej: 50.000,00' : '0.00'}"></label>
+        <label>Fecha<input name="fecha" type="date" value="${hoyISO()}" required></label>
+      </div>
+      <label class="full">Motivo<input name="motivo" placeholder="Ej: saldo inicial, depósito, ajuste…"></label>
+      <p id="deposito-msg" class="hint u-error"></p>
+      <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button class="btn primary">Añadir saldo</button></div>
+    </form>`);
+  setTimeout(() => $('#form-deposito [name="monto"]').focus(), 30);
+  $('#form-deposito').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target; const monto = r2(enBs ? parseBs(f.monto.value) : parseDec(f.monto.value));
+    if (!(monto > 0)) { $('#deposito-msg').textContent = 'Escribe un monto mayor que 0.'; return; }
+    const mov = { id: uid(), tipo: 'deposito', cuenta, monto: enBs ? 0 : monto, fecha: f.fecha.value || hoyISO(), motivo: f.motivo.value.trim(), creado: new Date().toISOString(), por: quienSoy() };
+    if (enBs) mov.montoBs = monto;
+    db.movimientos.push(mov);
+    cerrarModal();
+    await guardar();
+    toast(`Saldo de ${fmtMontoCuenta(cuenta, monto)} añadido a ${nombreMetodo(cuenta)}`);
   };
 }
 
@@ -1192,7 +1241,7 @@ function cobrarHTML() {
           <div><dt>Abonado</dt><dd class="pos">${fmtUSD(abonado)}</dd></div>
           <div><dt>Pendiente</dt><dd><strong class="${pendiente > 0 ? 'neg' : ''}">${pendiente > 0 ? fmtUSD(pendiente) : 'Pagada'}</strong></dd></div>
         </dl>
-        ${pendiente > 0 ? `<button type="button" class="btn small primary" data-cxc="abonar" data-ntid="${n.id}">+ Abono</button>` : '<span></span>'}
+        ${pendiente > 0 ? `<button type="button" class="btn small primary" data-cxc="cobrar" data-ntid="${n.id}">Cobrar</button>` : '<span></span>'}
       </div>
       ${(n.abonos || []).length ? `<ul class="cxc-abonos">${n.abonos.slice().sort((a, b) => a.fecha.localeCompare(b.fecha)).map((a) => abonoHTML(n, a)).join('')}</ul>` : ''}
     </div>`;
@@ -1200,7 +1249,7 @@ function cobrarHTML() {
     <div class="form-head">
       <div>
         <h2>Cuentas por cobrar</h2>
-        <p class="hint u-m0">Notas cerradas con el método «Crédito». Registra abonos parciales o el pago completo: cada abono entra a la cuenta con que se recibió.</p>
+        <p class="hint u-m0">Notas cerradas con el método «Crédito». Pulsa «Cobrar» para registrar el pago con uno o varios métodos; si es parcial queda como abono. Cada pago entra a la cuenta con que se recibió.</p>
       </div>
     </div>
     <div class="tarjetas">
@@ -1221,86 +1270,132 @@ function cobrarHTML() {
   </div>`;
 }
 
-// Registrar un abono (parcial o total) a la parte a crédito de una nota
-function formAbono(nota) {
+// Cobrar una cuenta por cobrar con uno o varios métodos de pago. Si lo cobrado no llega al
+// pendiente, queda registrado como abono y la cuenta sigue abierta por el resto.
+function formCobro(nota) {
   const pend = pendienteNota(nota); if (!(pend > 0)) return;
-  let tasa = tasaGuardada(); let bsManual = false;
+  let tasaDia = tasaGuardada();
+  let filas = [{ metodo: ultimoMetodo(), monto: pend, ref: '' }];
+  const prepBs = (p) => { if (esMetodoBs(p.metodo)) { p.tasa = Number.isFinite(p.tasa) ? p.tasa : tasaDia; p.montoBs = p.tasa > 0 && Number.isFinite(p.monto) ? r2(p.monto * p.tasa) : NaN; } };
+  filas.forEach(prepBs);
+  const filaHTML = (p, i) => `<div class="pago-fila ${esMetodoBs(p.metodo) ? 'con-bs' : ''}" data-pi="${i}">
+      <select data-pg="metodo" aria-label="Método de pago">${METODOS_PAGO.map((m) => `<option value="${m.id}" ${m.id === p.metodo ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select>
+      <input data-pg="monto" inputmode="decimal" value="${esc(fmtCampo(p.monto))}" aria-label="Monto USD" placeholder="Monto USD">
+      <input data-pg="ref" value="${esc(p.ref || '')}" placeholder="Referencia (opcional)" aria-label="Referencia">
+      ${filas.length > 1 ? '<button type="button" class="btn tiny ghost" data-pg="quitar" title="Quitar" aria-label="Quitar este método">✕</button>' : '<span></span>'}
+      ${esMetodoBs(p.metodo) ? `<div class="pago-bs">
+        <label>Monto en Bs<input data-pg="bs" inputmode="decimal" value="${Number.isFinite(p.montoBs) ? esc(fmtBs(p.montoBs)) : ''}" placeholder="Ej: 46.500,00"></label>
+        <label>Tasa (Bs por 1 USD)<input data-pg="tasa" inputmode="decimal" value="${Number.isFinite(p.tasa) ? esc(fmtBs(p.tasa)) : ''}" placeholder="Ej: 929,84"></label>
+        <button type="button" class="btn small ghost" data-pg="bcv" title="Traer la tasa oficial del BCV de hoy">Tasa BCV</button>
+      </div>` : ''}
+    </div>`;
   abrirModal(`
-    <h3>Abono · Nota ${numNota(nota.numero)}</h3>
+    <h3>Cobrar · Nota ${numNota(nota.numero)}</h3>
     <p>${esc(nota.cliente || '')} · Pendiente: <strong>${fmtUSD(pend)} USD</strong></p>
-    <p class="hint">Puede ser una parte o el total. El abono entra a la cuenta del método elegido.</p>
-    <form id="form-abono">
-      <div class="grid">
-        <label>Método *<select name="metodo">${METODOS_PAGO.map((m) => `<option value="${m.id}" ${m.id === ultimoMetodo() ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select></label>
-        <label>Monto USD *<input name="monto" inputmode="decimal" required value="${fmtCampo(pend)}"></label>
-      </div>
-      <div class="pago-bs" id="abono-bs" hidden>
-        <label>Monto en Bs<input name="bs" inputmode="decimal" placeholder="Ej: 46.500,00"></label>
-        <label>Tasa (Bs por 1 USD)<input name="tasa" inputmode="decimal" placeholder="Ej: 929,84"></label>
-        <button type="button" class="btn small ghost" id="abono-bcv">Tasa BCV</button>
-      </div>
-      <div class="grid">
-        <label>Fecha<input name="fecha" type="date" value="${hoyISO()}" required></label>
-        <label>Referencia<input name="ref" placeholder="Opcional"></label>
-      </div>
-      <p id="abono-msg" class="hint u-error"></p>
-      <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button class="btn primary">Registrar abono</button></div>
-    </form>`);
-  const f = $('#form-abono');
-  const enBs = () => esMetodoBs(f.metodo.value);
-  const calcular = (campo) => {
-    if (!enBs()) return;
-    const t = parseBs(f.tasa.value); if (t > 0) tasa = t;
-    if (campo === 'bs') bsManual = true;
-    if (campo === 'monto') bsManual = false;
-    if (campo === 'tasa' && tasa > 0) guardarTasa(tasa);
-    if (!(tasa > 0)) return;
-    const bs = parseBs(f.bs.value), usd = parseDec(f.monto.value);
-    if (bsManual && bs > 0) f.monto.value = fmtCampo(r2(bs / tasa));
-    else if (Number.isFinite(usd)) f.bs.value = fmtBs(r2(usd * tasa));
+    <p class="hint">Añade uno o varios métodos de pago. Si cobras menos del pendiente se registra como abono y el resto sigue en Cuentas por cobrar.</p>
+    <div id="cobro-lista"></div>
+    <button type="button" class="btn small ghost" id="cobro-anadir">+ Añadir método de pago</button>
+    <div class="grid u-mt12">
+      <label>Fecha del cobro<input id="cobro-fecha" type="date" value="${hoyISO()}" required></label>
+    </div>
+    <p id="cobro-estado" class="pagos-estado"></p>
+    <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button type="button" class="btn primary" id="cobro-confirmar">Registrar cobro</button></div>`);
+  const lista = $('#cobro-lista');
+  const leer = () => {
+    filas = $$('#cobro-lista .pago-fila').map((f, i) => {
+      const p = { metodo: f.querySelector('[data-pg="metodo"]').value, monto: parseDec(f.querySelector('[data-pg="monto"]').value), ref: f.querySelector('[data-pg="ref"]').value.trim(), bsManual: filas[i]?.bsManual };
+      if (esMetodoBs(p.metodo)) {
+        const bs = f.querySelector('[data-pg="bs"]'), ta = f.querySelector('[data-pg="tasa"]');
+        p.montoBs = bs ? parseBs(bs.value) : filas[i]?.montoBs;
+        p.tasa = ta ? parseBs(ta.value) : (filas[i]?.tasa ?? tasaDia);
+      }
+      return p;
+    });
   };
-  const traerBCV = async () => {
-    const b = $('#abono-bcv'); b.disabled = true; b.textContent = 'Buscando…';
+  const suma = () => r2(filas.reduce((a, p) => a + n0(p.monto), 0));
+  const hayBs = () => filas.some((p) => esMetodoBs(p.metodo) && Number.isFinite(p.montoBs));
+  const estado = () => {
+    const s = suma(); const resta = r2(pend - s); const el = $('#cobro-estado'); const btn = $('#cobro-confirmar');
+    const redondeo = resta < 0 && -resta <= TOLERANCIA_ABONO && hayBs();
+    if (resta < -0.005 && !redondeo) { el.className = 'pagos-estado mal'; el.textContent = `Sobran ${fmtUSD(-resta)} USD: el cobro supera lo pendiente`; btn.textContent = 'Registrar cobro'; return; }
+    if (Math.abs(resta) < 0.005 || redondeo) { el.className = 'pagos-estado ok'; el.textContent = `✓ Cobro completo: ${fmtUSD(Math.min(s, pend))} USD. La cuenta queda saldada.`; btn.textContent = 'Cobrar y saldar'; return; }
+    el.className = 'pagos-estado'; el.textContent = s > 0 ? `Abono de ${fmtUSD(s)} USD · quedarán ${fmtUSD(resta)} USD pendientes` : `Escribe cuánto cobras (pendiente ${fmtUSD(pend)} USD)`;
+    btn.textContent = 'Registrar abono';
+  };
+  const recalcularBs = (fila, campo) => {
+    const i = Number(fila.dataset.pi); const p = filas[i]; if (!p || !esMetodoBs(p.metodo)) return;
+    const usd = fila.querySelector('[data-pg="monto"]'), bs = fila.querySelector('[data-pg="bs"]');
+    if (campo === 'bs') p.bsManual = true;
+    if (campo === 'monto') p.bsManual = false;
+    if (campo === 'tasa' && p.tasa > 0) { tasaDia = p.tasa; guardarTasa(p.tasa); }
+    if (!(p.tasa > 0)) return;
+    const desdeBs = campo === 'bs' || (campo === 'tasa' && p.bsManual);
+    if (desdeBs && Number.isFinite(p.montoBs)) { p.monto = r2(p.montoBs / p.tasa); usd.value = fmtCampo(p.monto); }
+    else if (Number.isFinite(p.monto)) { p.montoBs = r2(p.monto * p.tasa); bs.value = fmtBs(p.montoBs); }
+  };
+  const traerBCV = async (fila) => {
+    const b = fila?.querySelector('[data-pg="bcv"]'); if (b) { b.disabled = true; b.textContent = 'Buscando…'; }
     const t = await tasaBCV();
-    b.disabled = false; b.textContent = 'Tasa BCV';
-    if (!t) { toast('No se pudo obtener la tasa BCV. Escríbela a mano.'); f.tasa.focus(); return; }
-    f.tasa.value = fmtBs(t); calcular('tasa');
+    if (b) { b.disabled = false; b.textContent = 'Tasa BCV'; }
+    if (!t) { toast('No se pudo obtener la tasa BCV. Escríbela a mano.'); fila?.querySelector('[data-pg="tasa"]')?.focus(); return; }
+    const actual = $$('#cobro-lista .pago-fila')[Number(fila.dataset.pi)]; if (!actual?.querySelector('[data-pg="tasa"]')) return; // la fila ya no es en Bs o se cerró la ventana
+    actual.querySelector('[data-pg="tasa"]').value = fmtBs(t);
+    leer(); recalcularBs(actual, 'tasa'); estado();
   };
-  const mostrarBs = () => {
-    $('#abono-bs').hidden = !enBs();
-    if (!enBs()) return;
-    if (tasa > 0 && !f.tasa.value) f.tasa.value = fmtBs(tasa);
-    calcular();
-    if (!(tasa > 0)) traerBCV();
+  const pintar = () => {
+    lista.innerHTML = filas.map(filaHTML).join('');
+    estado();
+    const i = filas.findIndex((p) => esMetodoBs(p.metodo) && !(p.tasa > 0));
+    if (i >= 0) traerBCV($$('#cobro-lista .pago-fila')[i]);
   };
-  f.metodo.onchange = mostrarBs;
-  f.addEventListener('input', (e) => { if (['monto', 'bs', 'tasa'].includes(e.target.name)) calcular(e.target.name); });
-  $('#abono-bcv').onclick = traerBCV;
-  mostrarBs();
-  setTimeout(() => f.monto.select(), 30);
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    let monto = r2(parseDec(f.monto.value));
-    const msg = $('#abono-msg');
-    if (!(monto > 0)) { msg.textContent = 'Escribe un monto mayor que 0.'; return; }
-    const abono = { id: uid(), fecha: f.fecha.value || hoyISO(), metodo: f.metodo.value, monto, ref: f.ref.value.trim(), creado: new Date().toISOString(), por: quienSoy() };
-    if (enBs()) {
-      const bs = parseBs(f.bs.value), t = parseBs(f.tasa.value);
-      if (!(bs > 0) || !(t > 0)) { msg.textContent = 'Escribe el monto en Bs y la tasa, o pulsa «Tasa BCV».'; return; }
-      // Unos céntimos de más por el redondeo de la tasa se ajustan al pendiente
-      if (monto > pend && monto - pend <= TOLERANCIA_ABONO) monto = abono.monto = pend;
-      abono.montoBs = r2(bs); abono.tasa = Math.round(t * 10000) / 10000;
-    }
-    if (monto > pend + 0.005) { msg.textContent = `El abono supera lo pendiente (${fmtUSD(pend)} USD).`; return; }
+  lista.addEventListener('input', (e) => {
+    const campo = e.target.dataset.pg; if (!['monto', 'bs', 'tasa', 'ref'].includes(campo)) return;
+    leer(); if (campo !== 'ref') recalcularBs(e.target.closest('.pago-fila'), campo); estado();
+  });
+  lista.addEventListener('change', (e) => {
+    if (e.target.dataset.pg !== 'metodo') return;
+    leer(); prepBs(filas[Number(e.target.closest('.pago-fila').dataset.pi)]); pintar();
+  });
+  lista.addEventListener('click', (e) => {
+    if (e.target.closest('[data-pg="bcv"]')) { traerBCV(e.target.closest('.pago-fila')); return; }
+    if (!e.target.closest('[data-pg="quitar"]')) return;
+    leer(); filas.splice(Number(e.target.closest('.pago-fila').dataset.pi), 1); pintar();
+  });
+  $('#cobro-anadir').onclick = () => {
+    leer();
+    const usados = new Set(filas.map((p) => p.metodo));
+    const nuevo = { metodo: (METODOS_PAGO.find((m) => !usados.has(m.id)) || METODOS_PAGO[0]).id, monto: Math.max(0, r2(pend - suma())), ref: '' };
+    prepBs(nuevo); filas.push(nuevo); pintar();
+    $$('#cobro-lista [data-pg="monto"]').at(-1)?.select();
+  };
+  pintar();
+  setTimeout(() => $('#cobro-lista [data-pg="monto"]')?.select(), 30);
+  $('#cobro-confirmar').onclick = async () => {
+    leer();
+    const validas = filas.filter((p) => n0(p.monto) > 0);
+    if (!validas.length) { await avisar('Escribe el monto cobrado en al menos un método de pago.'); return; }
+    if (filas.some((p) => !Number.isFinite(p.monto) || p.monto < 0)) { await avisar('Revisa los montos: deben ser números mayores que 0 (quita las líneas que no uses).'); return; }
+    const malBs = validas.find((p) => esMetodoBs(p.metodo) && (!(p.tasa > 0) || !(p.montoBs > 0)));
+    if (malBs) { await avisar(`Para el pago en ${nombreMetodo(malBs.metodo)} escribe el monto en Bs y la tasa, o pulsa «Tasa BCV».`); return; }
+    let s = r2(validas.reduce((a, p) => a + p.monto, 0));
+    // Céntimos de más por el redondeo de la tasa: se ajustan en el pago en Bs
+    if (s > pend && s - pend <= TOLERANCIA_ABONO && hayBs()) { const pb = validas.find((p) => esMetodoBs(p.metodo)); pb.monto = r2(pb.monto - (s - pend)); s = pend; }
+    if (s > pend + 0.005) { await avisar(`El cobro (${fmtUSD(s)} USD) supera lo pendiente (${fmtUSD(pend)} USD).`); return; }
     const n = db.notas.find((x) => x.id === nota.id); if (!n) return;
-    (n.abonos || (n.abonos = [])).push(abono);
+    const fecha = $('#cobro-fecha').value || hoyISO(); const cobroId = uid(); const ahora = new Date().toISOString();
+    validas.forEach((p) => {
+      const a = { id: uid(), cobroId, fecha, metodo: p.metodo, monto: r2(p.monto), ref: p.ref, creado: ahora, por: quienSoy() };
+      if (esMetodoBs(p.metodo)) { a.montoBs = r2(p.montoBs); a.tasa = Math.round(p.tasa * 10000) / 10000; }
+      (n.abonos || (n.abonos = [])).push(a);
+    });
     if (notaEdit?.id === n.id) notaEdit.abonos = JSON.parse(JSON.stringify(n.abonos));
-    try { localStorage.setItem(METODO_KEY, abono.metodo); } catch { /* sin almacenamiento */ }
+    try { localStorage.setItem(METODO_KEY, validas[0].metodo); } catch { /* sin almacenamiento */ }
     cerrarModal();
     await guardar();
     pintarCobrar();
     const resta = pendienteNota(n);
-    toast(resta > 0 ? `Abono de ${fmtUSD(monto)} USD registrado en ${nombreMetodo(abono.metodo)}. Quedan ${fmtUSD(resta)} USD.` : `Nota ${numNota(n.numero)} pagada por completo.`);
+    const como = validas.map((p) => `${nombreMetodo(p.metodo)} ${fmtUSD(p.monto)}`).join(' + ');
+    toast(resta > 0 ? `Abono registrado (${como}). Quedan ${fmtUSD(resta)} USD.` : `Nota ${numNota(n.numero)} cobrada por completo (${como}).`);
   };
 }
 
@@ -1436,6 +1531,7 @@ function initNotas() {
     if (a === 'mes-prev') { admMes = moverMes(admMes, -1); pintarAdmin(); }
     if (a === 'mes-next') { admMes = moverMes(admMes, 1); pintarAdmin(); }
     if (a === 'retirar') { e.stopPropagation(); formRetiro(b.dataset.cuenta); }
+    if (a === 'depositar') { e.stopPropagation(); formDeposito(b.dataset.cuenta); }
     if (a === 'ver-nota') {
       const n = db.notas.find((x) => x.id === b.dataset.ntid); if (!n) return;
       if (notaDirty && !await confirmarSinGuardar()) return;
@@ -1447,10 +1543,11 @@ function initNotas() {
     if (a === 'borrar-retiro') {
       const m = db.movimientos.find((x) => x.id === b.dataset.mid); if (!m) return;
       const montoTxt = esMetodoBs(m.cuenta) && m.montoBs > 0 ? fmtMontoCuenta(m.cuenta, m.montoBs) : `${fmtUSD(m.monto)} USD`;
-      if (!await confirmar(`¿Eliminar el retiro de ${montoTxt} del ${fmtFecha(m.fecha)}? El saldo de la cuenta vuelve a subir.`)) return;
+      const dep = m.tipo === 'deposito';
+      if (!await confirmar(dep ? `¿Eliminar el saldo añadido de ${montoTxt} del ${fmtFecha(m.fecha)}? El saldo de la cuenta baja.` : `¿Eliminar el retiro de ${montoTxt} del ${fmtFecha(m.fecha)}? El saldo de la cuenta vuelve a subir.`)) return;
       db.movimientos = db.movimientos.filter((x) => x.id !== m.id);
       await guardar();
-      toast('Retiro eliminado');
+      toast(dep ? 'Saldo añadido eliminado' : 'Retiro eliminado');
     }
   });
   const tc = ta; // Cuentas por cobrar es una subpestaña de Administración
@@ -1458,7 +1555,7 @@ function initNotas() {
     const b = e.target.closest('[data-cxc]'); if (!b) return;
     const a = b.dataset.cxc;
     const n = db.notas.find((x) => x.id === b.dataset.ntid); if (!n) return;
-    if (a === 'abonar') formAbono(n);
+    if (a === 'cobrar' || a === 'abonar') formCobro(n);
     if (a === 'borrar-abono') borrarAbono(n.id, b.dataset.abid);
     if (a === 'ver-nota') {
       if (notaDirty && !await confirmarSinGuardar()) return;
