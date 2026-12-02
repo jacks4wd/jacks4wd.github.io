@@ -1327,3 +1327,16 @@ h3, .ini-tit { font-size: var(--fs-md); }
 .semana-pago-acc { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding: 6px 12px 10px; }
 .semana-pago-acc:empty { display: none; }
 .semana-pagado { font-size: 14px; font-weight: 600; color: var(--text-2); }
+/* Lupa junto a la descripción de cada línea (elegir del catálogo; luego, del inventario) */
+.desc-con-lupa { display: flex; align-items: flex-start; gap: 4px; }
+.desc-con-lupa textarea { flex: 1; min-width: 0; }
+.btn-lupa { flex: none; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); color: var(--text-2); cursor: pointer; font-size: 16px; }
+.btn-lupa:hover { border-color: var(--primary); color: var(--primary); }
+@media (pointer: coarse) { .btn-lupa { width: 44px; height: 44px; } }
+@media print { .btn-lupa { display: none; } }
+/* Ventana pequeña del buscador */
+#modal-elegir-aceite.elegir-mini { width: min(420px, calc(100vw - 24px)); }
+.elegir-mini .elegir-aceite { padding: 14px 16px 16px; }
+.elegir-mini-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.elegir-mini-cab h3 { margin: 0; font-size: 17px; }
+.elegir-mini .lista-aceites { max-height: min(46vh, 340px); }

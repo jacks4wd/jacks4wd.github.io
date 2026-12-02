@@ -426,7 +426,7 @@ function filaNotaHTML(it, i) {
       <input data-ni="cant" inputmode="decimal" value="${Number.isFinite(it.cant) ? fmtCant(it.cant) : ''}" aria-label="Cantidad">
       <select data-ni="unidad" aria-label="Tipo">${opcionesUnidad(it.unidad)}</select>
     </td>
-    <td><textarea data-ni="desc" rows="1" placeholder="Descripción del ítem" aria-label="Descripción">${esc(it.desc)}</textarea></td>
+    <td><div class="desc-con-lupa"><textarea data-ni="desc" rows="1" placeholder="Descripción del ítem" aria-label="Descripción">${esc(it.desc)}</textarea>${LUPA_LINEA}</div></td>
     <td class="col-sku"><input data-ni="sku" value="${esc(it.sku)}" placeholder="—" aria-label="SKU"></td>
     <td class="num">${esMO(it)
       ? `<input data-ni="costo" class="num costo-auto" value="${decCampo(costoUnit(it))}" placeholder="40 %" readonly tabindex="-1" title="Mano de obra: el costo es el 40 % del precio (pago al técnico)" aria-label="Costo unitario (40 % automático)">`

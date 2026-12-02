@@ -217,7 +217,7 @@ function itemsEditablesHTML(r) {
   return r.items.map((it, i) => `<tr data-ri="${i}">
     <td class="col-cant"><input data-it="cant" inputmode="decimal" value="${fmtCant(it.cant)}" aria-label="Cantidad">
       <select data-it="unidad" aria-label="Unidad">${[...new Set([...UNIDADES, it.unidad || 'Und.'])].map((u) => `<option ${u === it.unidad ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select></td>
-    <td><textarea data-it="desc" rows="1" placeholder="Descripción del trabajo o pieza">${esc(it.desc)}</textarea></td>
+    <td><div class="desc-con-lupa"><textarea data-it="desc" rows="1" placeholder="Descripción del trabajo o pieza" aria-label="Descripción">${esc(it.desc)}</textarea>${LUPA_LINEA}</div></td>
     <td class="col-sku"><input data-it="sku" value="${esc(it.sku || '')}" placeholder="—" aria-label="SKU"></td>
     <td><button type="button" class="rep-estado ${it.estado}" data-rep="toggle" title="Tocar para cambiar">${it.estado === 'aprobado' ? 'Aprobado' : 'Rechazado'}</button></td>
     <td class="col-quitar"><button type="button" class="btn tiny ghost" data-rep="quitar-item" title="Quitar">✕</button></td>

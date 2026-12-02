@@ -1273,13 +1273,16 @@ const textoLineaAceite = (a) => `Aceite ${a.marca} ${a.linea} ${a.viscosidad}${a
 
 // Selector del catálogo de aceites para agregar una línea al presupuesto o reparación.
 // Devuelve el aceite elegido o null.
-function elegirAceiteCatalogo() {
+function elegirAceiteCatalogo({ mini = false } = {}) {
   let dlg = document.getElementById('modal-elegir-aceite');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'modal-elegir-aceite'; document.body.appendChild(dlg); }
+  dlg.classList.toggle('elegir-mini', mini);
   const lista = [...db.aceites].sort((a, b) => `${a.marca} ${a.linea} ${a.viscosidad}`.localeCompare(`${b.marca} ${b.linea} ${b.viscosidad}`));
   dlg.innerHTML = `<div class="elegir-aceite">
-    <h3>Agregar aceite de motor</h3>
-    <p class="hint">Elige el aceite. Se agrega como una línea en litros: escribe luego cuántos litros lleva.</p>
+    ${mini
+      ? `<div class="elegir-mini-cab"><h3>Buscar en el catálogo</h3><button type="button" class="btn tiny ghost" data-ea="cancelar" aria-label="Cerrar">✕</button></div>`
+      : `<h3>Agregar aceite de motor</h3>
+    <p class="hint">Elige el aceite. Se agrega como una línea en litros: escribe luego cuántos litros lleva.</p>`}
     <input type="search" class="buscar-aceite" placeholder="Buscar marca, línea o viscosidad…" aria-label="Buscar aceite">
     <div class="lista-aceites" role="listbox" aria-label="Aceites del catálogo">
       ${lista.map((a) => `<button type="button" class="opcion-aceite" data-aid="${a.id}" data-buscar="${esc(compacto(`${a.marca} ${a.linea} ${a.viscosidad} ${a.tipo}`))}">
@@ -1287,7 +1290,7 @@ function elegirAceiteCatalogo() {
         <span><strong>${esc(a.marca)} ${esc(a.linea)} ${esc(a.viscosidad)}</strong><small>${esc(a.tipo || '')}</small></span>
       </button>`).join('') || '<p class="vacio">El catálogo de aceites está vacío. Agrégalos en Configuración → Catálogo de aceites.</p>'}
     </div>
-    <div class="actions u-mt12"><button type="button" class="btn ghost" data-ea="cancelar">Cancelar</button></div>
+    ${mini ? '' : '<div class="actions u-mt12"><button type="button" class="btn ghost" data-ea="cancelar">Cancelar</button></div>'}
   </div>`;
   dlg.showModal();
   const buscar = dlg.querySelector('.buscar-aceite');
@@ -1301,9 +1304,30 @@ function elegirAceiteCatalogo() {
     const fin = (a) => { dlg.close(); resolve(a || null); };
     dlg.oncancel = (e) => { e.preventDefault(); fin(null); };
     dlg.querySelector('[data-ea="cancelar"]').onclick = () => fin(null);
+    // En la ventana pequeña, tocar fuera de ella también la cierra (por si se abrió por error)
+    dlg.onclick = (e) => { if (mini && e.target === dlg) fin(null); };
     dlg.querySelectorAll('.opcion-aceite').forEach((b) => (b.onclick = () => fin(db.aceites.find((a) => a.id === b.dataset.aid))));
   });
 }
+
+// ---------- Lupa en cada línea: elegir del catálogo y llenar esa misma línea ----------
+// Por ahora busca en el catálogo de aceites; más adelante buscará en el inventario.
+// Sirve en notas de entrega, presupuestos y reparaciones: llena la descripción de la línea,
+// pone la unidad en litros y avisa al editor (eventos input/change) para que la tome.
+const LUPA_LINEA = '<button type="button" class="btn-lupa" data-lupa title="Buscar en el catálogo" aria-label="Buscar en el catálogo"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>';
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-lupa]'); if (!b) return;
+  e.preventDefault();
+  const fila = b.closest('tr'); if (!fila) return;
+  const a = await elegirAceiteCatalogo({ mini: true }); if (!a) return;
+  const desc = fila.querySelector('textarea'); const unidad = fila.querySelector('select'); const cant = fila.querySelector('input[inputmode="decimal"]');
+  const estabaVacia = !String(desc?.value || '').trim();
+  if (desc) { desc.value = textoLineaAceite(a); desc.dispatchEvent(new Event('input', { bubbles: true })); }
+  if (unidad && [...unidad.options].some((o) => o.value === 'Lts.' || o.textContent === 'Lts.')) { unidad.value = 'Lts.'; unidad.dispatchEvent(new Event('change', { bubbles: true })); }
+  if (cant && estabaVacia) { cant.value = ''; cant.dispatchEvent(new Event('input', { bubbles: true })); }
+  (cant || desc)?.focus();
+  toast('Escribe cuántos litros lleva');
+});
 
 // "No registrar" (aceite vendido para llevar): se marca el documento y no se vuelve a pedir
 // para ese trabajo (ni en su reparación ni en su nota de entrega).

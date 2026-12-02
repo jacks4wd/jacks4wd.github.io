@@ -258,7 +258,7 @@ function filaHTML(it, i) {
       <input name="cant" inputmode="decimal" value="${Number.isFinite(it.cant) ? fmtCant(it.cant) : ''}" aria-label="Cantidad">
       <select name="unidad" aria-label="Unidad">${[...new Set([...UNIDADES, it.unidad || 'Und.'])].map((u) => `<option ${u === it.unidad ? 'selected' : ''}>${esc(u)}</option>`).join('')}</select>
     </td>
-    <td><textarea name="desc" rows="1" placeholder="Descripción del ítem" aria-label="Descripción">${esc(it.desc)}</textarea></td>
+    <td><div class="desc-con-lupa"><textarea name="desc" rows="1" placeholder="Descripción del ítem" aria-label="Descripción">${esc(it.desc)}</textarea>${LUPA_LINEA}</div></td>
     <td class="col-sku"><input name="sku" value="${esc(it.sku)}" placeholder="—" aria-label="SKU"></td>
     <td class="num"><input name="precio" class="num" inputmode="decimal" value="${Number.isFinite(it.precio) ? r2(it.precio).toFixed(2) : ''}" placeholder="0.00" aria-label="Precio unitario"></td>
     <td class="num col-total">${fmtUSD(lineaTotal(it))}</td>
