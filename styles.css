@@ -1229,11 +1229,6 @@ h3, .ini-tit { font-size: var(--fs-md); }
   .accesos .btn { min-height: 38px; padding: 8px 16px; font-size: 14px; }
 }
 
-/* Inicio: saludo sobrio (el logo ya está en la barra superior) */
-.ini-hero { background: none; color: var(--text); border: 0; box-shadow: none; padding: 4px 2px 0; margin-bottom: 14px; }
-.ini-hero .ini-logo { display: none; }
-.ini-saludo { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.01em; }
-.ini-fecha { opacity: 1; color: var(--muted); font-size: 14px; }
 
 /* Contadores de Inicio: etiqueta arriba, cifra moderada debajo */
 .ini-tiles { gap: 10px; margin-bottom: 14px; }
