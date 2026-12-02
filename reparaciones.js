@@ -55,7 +55,7 @@ function historialVersionesHTML(r) {
   return `<div class="rep-versiones"><strong>Historial de versiones</strong><ul>${cadena.map((v) => `<li>${v.id === r.id ? '<strong>' : `<a href="#" data-rep="ver-version" data-vid="${v.id}">`}Versión ${v.version || 1}${v.id === r.id ? ' (esta)</strong>' : '</a>'}
     · ${ESTADOS_REP[v.estado]}${v.fechaCierre ? ' el ' + fmtFecha(v.fechaCierre) : ''}${v.notaEntrega ? ' · Nota de entrega ' + esc(v.notaEntrega) : ''}
     ${v.motivoCorreccion ? `<br><small>Corrección${v.fechaCorreccion ? ' del ' + fmtFecha(v.fechaCorreccion) : ''}${v.corregidoPor ? ' por ' + esc(v.corregidoPor) : ''}: ${esc(v.motivoCorreccion)}</small>` : ''}
-    ${reemplazoDe(v) ? '' : ' <span class="estado-rep en_proceso" style="font-size:.75em">vigente</span>'}</li>`).join('')}</ul></div>`;
+    ${reemplazoDe(v) ? '' : ' <span class="estado-rep en_proceso u-fs-075">vigente</span>'}</li>`).join('')}</ul></div>`;
 }
 
 // Crea la reparación de un presupuesto aprobado, o la actualiza si ya existe
@@ -193,7 +193,7 @@ function clienteRepHTML(r) {
     const c = cliente(r._otroDe);
     return `<div class="seleccion rv-sel-cliente"><div><strong>${esc(c.nombre)}</strong> · ${esc(c.telefono)}<br><span class="hint">Nuevo vehículo para este cliente:</span></div>
       <button type="button" class="btn small ghost" data-rep="cambiar-cliente">Cancelar</button></div>
-      <div id="rep-otro-veh" style="margin-top:8px">${camposVehiculoHTML(r._vehNuevo || {})}</div>`;
+      <div id="rep-otro-veh" class="u-mt8">${camposVehiculoHTML(r._vehNuevo || {})}</div>`;
   }
   const n = r._nuevo || {};
   return `<input id="rep-buscar-cliente" type="search" placeholder="Buscar cliente registrado por nombre, teléfono o placa…" autocomplete="off">
@@ -252,9 +252,9 @@ function pintarEditorRep() {
     </div>
     ${repNueva ? `
       <div class="card">
-        <h3 style="margin-top:0">Tipo de trabajo</h3>
+        <h3 class="u-mt0">Tipo de trabajo</h3>
         <div class="rv-tipos">${Object.entries(TIPOS_REP).map(([k, n]) => `<button type="button" class="rv-tipo ${r.tipo === k ? 'activo' : ''}" data-rep="tipo" data-tipo="${k}">${n}</button>`).join('')}</div>
-        <fieldset style="margin-top:12px"><legend>Cliente y vehículo</legend><div id="rep-cliente">${clienteRepHTML(r)}</div></fieldset>
+        <fieldset class="u-mt12"><legend>Cliente y vehículo</legend><div id="rep-cliente">${clienteRepHTML(r)}</div></fieldset>
       </div>` : `
     ${!repNueva && reemplazoDe(r) ? `<div class="card rep-reemplazada"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20Z"/><path d="M12 10v5M12 18h.01"/></svg> Esta versión fue <strong>reemplazada</strong> por una corrección (versión ${reemplazoDe(r).version || 2}). Se conserva solo como historial. <a href="#" data-rep="ver-version" data-vid="${reemplazoDe(r).id}">Ver versión vigente</a></div>` : ''}
     ${!repNueva && r.reemplazaA ? `<div class="card rep-correccion">✎ <strong>Versión ${r.version || 2}</strong>: corrige la versión anterior${r.motivoCorreccion ? ` — ${esc(r.motivoCorreccion)}` : ''}.</div>` : ''}
@@ -268,10 +268,10 @@ function pintarEditorRep() {
           <button type="button" class="pres-est-b culminado" data-rep="culminar">✔ Culminado</button>
           <button type="button" class="pres-est-b cancelado" data-rep="cancelar">✖ Cancelado</button>
         </div>
-        <p class="hint" style="margin:6px 0 0"><strong>Culminado:</strong> vehículo listo, probado y entregado (requiere el N° de nota de entrega). <strong>Cancelado:</strong> el cliente lo retiró sin reparar (todos los ítems pasan a "rechazado"). Ambos son definitivos.</p>
-        ${editarItems ? `<div class="rv-tipos" style="margin-top:10px">${Object.entries(TIPOS_REP).map(([k, n]) => `<button type="button" class="rv-tipo ${r.tipo === k ? 'activo' : ''}" data-rep="tipo" data-tipo="${k}">${n}</button>`).join('')}</div>` : ''}`}
+        <p class="hint u-m-t6"><strong>Culminado:</strong> vehículo listo, probado y entregado (requiere el N° de nota de entrega). <strong>Cancelado:</strong> el cliente lo retiró sin reparar (todos los ítems pasan a "rechazado"). Ambos son definitivos.</p>
+        ${editarItems ? `<div class="rv-tipos u-mt10">${Object.entries(TIPOS_REP).map(([k, n]) => `<button type="button" class="rv-tipo ${r.tipo === k ? 'activo' : ''}" data-rep="tipo" data-tipo="${k}">${n}</button>`).join('')}</div>` : ''}`}
       ${repNueva ? '' : historialVersionesHTML(r)}
-      ${derivados.length ? `<p class="hint" style="margin:8px 0 0">Presupuestos creados a partir de esta reparación: ${derivados.map((p) => `<a href="#" data-rep="abrir-pres" data-pid="${p.id}">${numPres(p.numero)}</a> (${ESTADOS_PRES[p.estado] || p.estado})`).join(', ')}</p>` : ''}
+      ${derivados.length ? `<p class="hint u-m-t8">Presupuestos creados a partir de esta reparación: ${derivados.map((p) => `<a href="#" data-rep="abrir-pres" data-pid="${p.id}">${numPres(p.numero)}</a> (${ESTADOS_PRES[p.estado] || p.estado})`).join(', ')}</p>` : ''}
     </div>`}
     <form id="form-rep" class="doc doc-editor" autocomplete="off">
       <div class="doc-head">
@@ -311,7 +311,7 @@ function pintarEditorRep() {
           <thead><tr><th>CANTIDAD</th><th>DESCRIPCIÓN</th><th>SKU</th><th>ESTADO</th></tr></thead>
           <tbody>${itemsRepHTML(r, false)}</tbody>
         </table>`}
-      <div class="doc-obs" style="border-top:1px solid #111">
+      <div class="doc-obs u-bt-ink">
         <div class="lbl">Notas</div>
         <textarea id="rep-notas" rows="3" ${soloLectura() ? 'readonly' : ''} placeholder="Ej: garantía de 3 meses en piezas; reemplazo solo bujes, no muñones: el ruido continuará…">${esc(r.notas)}</textarea>
       </div>
@@ -496,7 +496,7 @@ function docRepHTML(r) {
       <thead><tr><th>CANTIDAD</th><th>DESCRIPCIÓN</th><th>SKU</th><th>ESTADO</th></tr></thead>
       <tbody>${itemsRepHTML(r, false)}</tbody>
     </table>
-    ${r.notas ? `<div class="doc-obs" style="border-top:1px solid #111;margin-top:8px">
+    ${r.notas ? `<div class="doc-obs u-bt-ink u-mt8">
       <div class="lbl">Notas de la reparación</div>
       <div class="obs-texto">${esc(r.notas).replace(/\n/g, '<br>')}</div>
     </div>` : ''}
@@ -722,13 +722,13 @@ function editarDatosRep(id) {
     <label>Asociar a un cliente registrado <span class="opt">(recomendado: así aparece en su historial y en su QR)</span>
       <input id="dr-buscar" type="search" placeholder="Buscar por nombre, teléfono o placa…" autocomplete="off"></label>
     <div id="dr-res" class="picker-list"></div>
-    <div id="dr-asociado" style="margin:8px 0">${asociadoHTML()}</div>
+    <div id="dr-asociado" class="u-my8">${asociadoHTML()}</div>
     <div class="grid">
       <label>Cliente<input id="dr-cliente" value="${esc(r.cliente)}"></label>
       <label>Teléfono<input id="dr-telefono" value="${esc(r.telefono)}" inputmode="tel"></label>
       <label class="full">Vehículo (marca, modelo y placa)<input id="dr-vehiculo" value="${esc(r.vehiculo)}" placeholder="Ej: Toyota Hilux 2018 · AB123CD"></label>
     </div>
-    <div class="actions" style="margin-top:12px">
+    <div class="actions u-mt12">
       <button type="button" class="btn ghost" data-act="cerrar">Cancelar</button>
       <button type="button" class="btn primary" id="dr-guardar">Guardar datos</button>
     </div>`);

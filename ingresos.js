@@ -33,7 +33,7 @@ function mostrarIngresos() {
       <div class="form-head">
         <div>
           <h2>Diagnóstico / Reparación / Modificación</h2>
-          <p class="hint" style="margin:0">Diagnóstico específico de un vehículo. Desde aquí puedes crear un presupuesto o pasarlo a una reparación (que podrás ajustar antes de guardar).</p>
+          <p class="hint u-m0">Diagnóstico específico de un vehículo. Desde aquí puedes crear un presupuesto o pasarlo a una reparación (que podrás ajustar antes de guardar).</p>
         </div>
         <button type="button" class="btn primary" data-ing="nuevo">+ Nuevo diagnóstico</button>
       </div>
@@ -103,7 +103,7 @@ function clienteIngHTML(x) {
     const c = cliente(x._otroDe);
     return `<div class="seleccion rv-sel-cliente"><div><strong>${esc(c.nombre)}</strong> · ${esc(c.telefono)}<br><span class="hint">Nuevo vehículo para este cliente:</span></div>
       <button type="button" class="btn small ghost" data-ing="cambiar-cliente">Cancelar</button></div>
-      <div id="ing-otro-veh" style="margin-top:8px">${camposVehiculoHTML(x._vehNuevo || {})}</div>`;
+      <div id="ing-otro-veh" class="u-mt8">${camposVehiculoHTML(x._vehNuevo || {})}</div>`;
   }
   const n = x._nuevo || {};
   return `<input id="ing-buscar-cliente" type="search" placeholder="Buscar cliente registrado por nombre, teléfono o placa…" autocomplete="off">

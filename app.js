@@ -644,7 +644,7 @@ function camposClienteNuevoHTML(n = {}, idGrid = '', op = {}) {
   return `<div class="crear-cliente-box" data-veh-opcional="${vo ? 1 : 0}" data-placa-opcional="${op.placaOpcional ? 1 : 0}">
     <button type="button" class="btn small ghost btn-crear-cliente" data-crear-cliente ${abierto ? 'hidden' : ''}>+ Crear nuevo cliente</button>
     <div class="nuevo-cliente-campos" ${abierto ? '' : 'hidden'}>
-      <div class="form-head" style="margin:10px 0 4px"><strong>Cliente nuevo</strong>${op.cancelar === false ? '' : '<button type="button" class="btn tiny ghost" data-cancelar-cliente>Cancelar</button>'}</div>
+      <div class="form-head u-m-10-0-4"><strong>Cliente nuevo</strong>${op.cancelar === false ? '' : '<button type="button" class="btn tiny ghost" data-cancelar-cliente>Cancelar</button>'}</div>
       <div class="grid" ${idGrid ? `id="${esc(idGrid)}"` : ''}>
         ${campo('nombre', 'Nombre *')}
         ${campo('telefono', 'Teléfono *', 'placeholder="0414-1234567" inputmode="tel"')}
@@ -654,7 +654,7 @@ function camposClienteNuevoHTML(n = {}, idGrid = '', op = {}) {
         ${campo('anio', 'Año <span class="opt">(opcional)</span>', 'inputmode="numeric" maxlength="4"')}
         ${campo('color', 'Color <span class="opt">(opcional)</span>')}
       </div>
-      <div class="actions" style="justify-content:flex-start;margin-top:8px">
+      <div class="actions u-jc-start u-mt8">
         <button type="button" class="btn small primary" data-registrar-cliente>${esc(op.boton || 'Registrar cliente y usarlo')}</button>
       </div>
     </div>
@@ -857,13 +857,13 @@ function formAceite(a = null) {
       <div class="aceite-editor">
         <div class="foto-box" id="foto-box">
           <div id="foto-preview"></div>
-          <button type="button" class="btn small primary" id="foto-buscar" style="justify-content:center"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg> Buscar en Google</button>
-          <label class="btn small ghost" style="justify-content:center">Elegir archivo
+          <button type="button" class="btn small primary u-jc-center" id="foto-buscar"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg> Buscar en Google</button>
+          <label class="btn small ghost u-jc-center">Elegir archivo
             <input id="foto-input" type="file" accept="image/*" hidden>
           </label>
           <button type="button" class="btn tiny ghost" id="foto-quitar">Quitar foto</button>
         </div>
-        <div class="grid" style="flex:1">
+        <div class="grid u-flex1">
           <label>Marca *<input name="marca" required list="lista-marcas-aceite" value="${esc(a?.marca || MARCAS_ACEITE[0])}"></label>
           <label>Línea / producto *<input name="linea" required placeholder="Ej: 8100 X-clean" value="${esc(a?.linea || '')}"></label>
           <label>Viscosidad *<input name="viscosidad" required class="upper" list="lista-viscosidades" value="${esc(a?.viscosidad || '')}"></label>
@@ -871,8 +871,8 @@ function formAceite(a = null) {
         </div>
       </div>
       <p class="hint pasos-foto"><strong>Para agregar la foto:</strong> 1) pulsa <em>Buscar en Google</em>, 2) en la imagen que te guste haz clic derecho → <em>Copiar imagen</em>, 3) vuelve aquí y pulsa <strong>Ctrl + V</strong>. También puedes arrastrar la imagen a esta ventana.</p>
-      <div class="actions" style="margin-top:12px">
-        ${nuevo ? '' : '<button type="button" class="btn danger" id="borrar-aceite" style="margin-right:auto">Eliminar</button>'}
+      <div class="actions u-mt12">
+        ${nuevo ? '' : '<button type="button" class="btn danger u-mr-auto" id="borrar-aceite">Eliminar</button>'}
         <button type="button" class="btn ghost" data-act="cerrar">Cancelar</button>
         <button class="btn primary">Guardar</button>
       </div>
@@ -997,7 +997,7 @@ function renderResultadosNuevo() {
     const c = cliente(v.clienteId); const u = ultimoServicio(v.id);
     return `<div class="resultado" data-vid="${v.id}">
       <div><strong>${esc(c.nombre)}</strong> <small>${esc(c.telefono)}</small><br>${esc(etiquetaVehiculo(v))}</div>
-      <div style="text-align:right"><strong>${esc(v.placa)}</strong><br><small>${u ? 'Último: ' + fmtFecha(u.fecha) : 'Sin servicios'}</small></div>
+      <div class="u-tr"><strong>${esc(v.placa)}</strong><br><small>${u ? 'Último: ' + fmtFecha(u.fecha) : 'Sin servicios'}</small></div>
     </div>`;
   }).join('');
 }
@@ -1127,7 +1127,7 @@ function verDetalle(vid) {
       <div><small>Estado</small><span class="estado ${e.clave}">${esc(e.texto)}</span>${e.vence ? ' <small>recordar el ' + fmtFecha(e.vence) + '</small>' : ''}</div>
     </div>
     ${otros.length ? `<p class="hint">Otros vehículos: ${otros.map((o) => `<a href="#" data-act="ver" data-vid="${o.id}">${esc(o.marca)} ${esc(o.modelo)} (${esc(o.placa)})</a>`).join(', ')}</p>` : ''}
-    <div class="actions" style="justify-content:flex-start;margin-bottom:12px">
+    <div class="actions u-jc-start u-mb12">
       <button class="btn small primary" data-act="nuevo-cambio" data-vid="${v.id}">+ Nuevo cambio de aceite</button>
       <button class="btn small ghost" data-act="agendar" data-vid="${v.id}">Agendar cita</button>
       <button class="btn small wa" data-act="mensaje" data-vid="${v.id}">Enviar mensaje</button>
@@ -1155,7 +1155,7 @@ function verDetalle(vid) {
       return msgs.length ? `<div class="historial"><h4>Mensajes enviados (${msgs.length})</h4>${msgs.slice(0, 10).map((m) => `
         <div class="servicio"><strong>${fmtFecha(m.fecha)} · ${esc(PLANTILLAS[m.tipo]?.nombre || ({ presupuesto: 'Presupuesto', cita: 'Recordatorio de cita', revision: 'Diagnóstico de revisión' }[m.tipo] || m.tipo))}</strong><br><small>${esc(m.texto)}</small></div>`).join('')}</div>` : '';
     })()}
-    <div class="actions" style="justify-content:flex-start;border-top:1px solid var(--line);padding-top:12px">
+    <div class="actions u-jc-start u-bt u-pt12">
       <button class="btn tiny danger" data-act="borrar-v" data-vid="${v.id}">Eliminar vehículo y su historial</button>
     </div>`);
 }
@@ -1229,7 +1229,7 @@ function editarServicio(sid) {
     ${s.aceite && !s.aceiteMarca ? `<p class="hint">Dato anterior: ${esc(s.aceite)}</p>` : ''}
     <div id="aceite-editar"></div>
     <label class="full">Revisiones adicionales<textarea name="revisiones" rows="3">${esc(s.revisiones)}</textarea></label>
-    <div class="actions" style="margin-top:12px"><button type="button" class="btn ghost" data-act="ver" data-vid="${s.vehiculoId}">Cancelar</button><button class="btn primary">Guardar</button></div>
+    <div class="actions u-mt12"><button type="button" class="btn ghost" data-act="ver" data-vid="${s.vehiculoId}">Cancelar</button><button class="btn primary">Guardar</button></div>
     </form>`);
   const aceiteEd = prepararAceite($('#aceite-editar'));
   aceiteEd.set(s);
@@ -1287,7 +1287,7 @@ function elegirAceiteCatalogo() {
         <span><strong>${esc(a.marca)} ${esc(a.linea)} ${esc(a.viscosidad)}</strong><small>${esc(a.tipo || '')}</small></span>
       </button>`).join('') || '<p class="vacio">El catálogo de aceites está vacío. Agrégalos en Configuración → Catálogo de aceites.</p>'}
     </div>
-    <div class="actions" style="margin-top:12px"><button type="button" class="btn ghost" data-ea="cancelar">Cancelar</button></div>
+    <div class="actions u-mt12"><button type="button" class="btn ghost" data-ea="cancelar">Cancelar</button></div>
   </div>`;
   dlg.showModal();
   const buscar = dlg.querySelector('.buscar-aceite');
@@ -1385,7 +1385,7 @@ async function asegurarCambioAceite({ docId, items, vehiculoId, etiqueta, fecha 
     <h4 class="subtitulo">Aceite</h4>
     <div id="aceite-auto"></div>
     <p class="aviso-error" id="aceite-auto-error" role="alert" hidden></p>
-    <div class="actions acciones-aceite-auto" style="margin-top:12px">
+    <div class="actions acciones-aceite-auto u-mt12">
       <button type="button" class="btn ghost" data-aa="no-registrar" title="El aceite se vende para llevar: no se registra servicio para este trabajo">No registrar (venta para llevar)</button>
       <span class="espacio"></span>
       <button type="button" class="btn ghost" data-aa="omitir">Ahora no</button>
@@ -1476,7 +1476,7 @@ function tarjetaRecordatorio({ v, c, s, e }, modo) {
   return `<div class="recordatorio">
     <div class="top"><div><strong>${esc(c.nombre)}</strong> · ${esc(c.telefono)} · ${esc(v.marca)} ${esc(v.modelo)} · <strong>${esc(v.placa)}</strong></div>${info}</div>
     ${modo === 'pendiente' ? `<div class="mensaje">${esc(msg)}</div>` : `<small class="hint">Último cambio: ${fmtFecha(s.fecha)} a ${fmtKm(s.km)}</small>`}
-    ${acciones ? `<div class="actions" style="margin-top:8px">${acciones}</div>` : ''}
+    ${acciones ? `<div class="actions u-mt8">${acciones}</div>` : ''}
   </div>`;
 }
 
@@ -1550,7 +1550,7 @@ function renderInicio() {
             <div class="ini-info"><strong>${esc(c.nombre)}</strong><small>${esc(v.marca)} ${esc(v.modelo)} · ${esc(v.placa)}</small></div>
             <div class="ini-cuando"><span class="estado ${e.clave}">${e.clave === 'vencido' ? 'Vencido' : `En ${e.dias} d`}</span></div>
           </div>`).join('') || '<p class="vacio">Nada pendiente en los próximos 30 días.</p>'}
-        ${segRep && admin ? `<p class="hint" style="margin-bottom:0">Además hay ${segRep} seguimiento(s) de reparación pendiente(s).</p>` : ''}
+        ${segRep && admin ? `<p class="hint u-mb0">Además hay ${segRep} seguimiento(s) de reparación pendiente(s).</p>` : ''}
       </div>
     </div>
     <div class="card ini-stickers">
@@ -1558,12 +1558,12 @@ function renderInicio() {
       ${Object.entries(STICKERS_TALLER).map(([clave, s]) => `
         <div class="ini-sticker-fila">
           <div class="ini-info"><strong>${esc(s.nombre)}</strong><small>“${esc(s.linea)}, ${esc(s.aviso.toLowerCase())} ${esc(s.plazo.toLowerCase())}” · etiqueta completa 13 × 7,6 cm, horizontal</small></div>
-          <div class="enlace-botones" style="margin:0">
+          <div class="enlace-botones u-m0">
             <button type="button" class="btn small primary" data-sticker-taller="${clave}" data-accion="imprimir">Imprimir</button>
             <button type="button" class="btn small ghost" data-sticker-taller="${clave}" data-accion="descargar">Descargar imagen</button>
           </div>
         </div>`).join('')}
-      <p class="hint" style="margin:8px 0 0">En la computadora elige la impresora térmica, tamaño 76 × 130 mm y márgenes "Ninguno". En tablet o teléfono usa <em>Descargar imagen</em> e imprímela desde la app de la impresora.</p>
+      <p class="hint u-m-t8">En la computadora elige la impresora térmica, tamaño 76 × 130 mm y márgenes "Ninguno". En tablet o teléfono usa <em>Descargar imagen</em> e imprímela desde la app de la impresora.</p>
     </div>`;
   $$('#tab-inicio [data-sticker-taller]').forEach((b) => (b.onclick = async () => {
     try {
@@ -1601,7 +1601,7 @@ function tarjetaRecReparacion({ r, vence }) {
       <span class="estado vencido">Desde ${fmtFecha(vence)}</span></div>
     <small class="hint">Reparación ${typeof numRep === 'function' ? numRep(r.numero) : ''} culminada el ${fmtFecha(r.fechaCierre)}</small>
     <div class="mensaje">${esc(mensajeRecReparacion(r))}</div>
-    <div class="actions" style="margin-top:8px">
+    <div class="actions u-mt8">
       <button class="btn small wa" data-act="enviar-rep" data-repid="${r.id}">Enviar por WhatsApp</button>
       <button class="btn small ghost" data-act="marcar-rep" data-repid="${r.id}">Marcar como enviado</button>
     </div>
@@ -1631,17 +1631,17 @@ function formMensaje(preVid = null, preTipo = null) {
     <div class="form-head"><h3>Enviar mensaje por WhatsApp</h3><button class="btn small ghost" data-act="cerrar">Cerrar</button></div>
     <form id="form-mensaje">
       <fieldset><legend>Destinatario</legend>
-        <div id="msg-veh" class="seleccion" style="margin:0 0 8px"></div>
+        <div id="msg-veh" class="seleccion u-m0-b8"></div>
         <input id="msg-buscar" type="search" placeholder="Buscar cliente por nombre, teléfono o placa…">
         <div id="msg-res" class="picker-list"></div>
-        <div class="grid" style="margin-top:8px">
+        <div class="grid u-mt8">
           <label>Teléfono<input name="telefono" required placeholder="0414-1234567"></label>
           <label>Plantilla<select name="tipo">${Object.entries(PLANTILLAS).map(([k, p]) => `<option value="${k}" ${k === tipoInicial ? 'selected' : ''}>${p.nombre}</option>`).join('')}</select></label>
         </div>
       </fieldset>
       <label>Mensaje (puedes editarlo)<textarea name="texto" rows="7" required></textarea></label>
-      <label id="msg-marcar-wrap" style="margin-top:8px;font-weight:400" hidden><input type="checkbox" name="marcar" checked style="width:auto;margin-right:6px">Marcar el recordatorio de aceite como enviado</label>
-      <p class="hint" style="margin-top:8px">Se abrirá WhatsApp con el mensaje listo; solo tienes que presionar enviar. Puedes poner tu propio número para hacer una prueba (si es de otro país, escríbelo con <strong>+</strong> y su código, ej. +1 305 555 1234).</p>
+      <label id="msg-marcar-wrap" class="u-mt8 u-fw400" hidden><input type="checkbox" name="marcar" checked class="u-w-auto u-mr6">Marcar el recordatorio de aceite como enviado</label>
+      <p class="hint u-mt8">Se abrirá WhatsApp con el mensaje listo; solo tienes que presionar enviar. Puedes poner tu propio número para hacer una prueba (si es de otro país, escríbelo con <strong>+</strong> y su código, ej. +1 305 555 1234).</p>
       <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button class="btn wa">Abrir en WhatsApp</button></div>
     </form>`);
   const f = $('#form-mensaje');
@@ -1842,7 +1842,7 @@ function formCita(ct = null, preVid = null) {
     if (otroDe) {
       const c = cliente(otroDe);
       return `<strong>${esc(c.nombre)}</strong> · nuevo vehículo <button type="button" class="btn tiny ghost" id="quitar-veh">Cancelar</button>
-        <div id="cita-otro-veh" style="margin-top:8px">${camposVehiculoHTML()}</div>`;
+        <div id="cita-otro-veh" class="u-mt8">${camposVehiculoHTML()}</div>`;
     }
     if (!vidSel && sinVeh.nombre) {
       return `<strong>${esc(sinVeh.nombre)}</strong>${sinVeh.telefono ? ' · ' + esc(sinVeh.telefono) : ''}${sinVeh.vehiculo ? ' · ' + esc(sinVeh.vehiculo) : ' · <span class="hint">sin vehículo registrado</span>'}
@@ -1868,15 +1868,15 @@ function formCita(ct = null, preVid = null) {
           <option value="cancelada" ${ct.estado === 'cancelada' ? 'selected' : ''}>Cancelada</option>
         </select></label>
       </div>
-      <fieldset style="margin-top:12px"><legend>Cliente / vehículo</legend>
-        <div id="cita-veh" class="seleccion" style="margin:0 0 8px">${resumenVeh()}</div>
+      <fieldset class="u-mt12"><legend>Cliente / vehículo</legend>
+        <div id="cita-veh" class="seleccion u-m0-b8">${resumenVeh()}</div>
         <input id="cita-buscar" type="search" placeholder="Buscar cliente registrado por nombre, teléfono o placa…">
         <div id="cita-res" class="picker-list"></div>
         <div id="cita-crear">${camposClienteNuevoHTML({}, 'cita-nuevo-cliente', { vehiculoOpcional: true, placaOpcional: true })}</div>
       </fieldset>
       <label>Notas<textarea name="notas" rows="2">${esc(ct.notas)}</textarea></label>
-      <div class="actions" style="margin-top:12px">
-        ${nueva ? '' : '<button type="button" class="btn danger" id="borrar-cita" style="margin-right:auto">Eliminar</button>'}
+      <div class="actions u-mt12">
+        ${nueva ? '' : '<button type="button" class="btn danger u-mr-auto" id="borrar-cita">Eliminar</button>'}
         <button type="button" class="btn ghost" data-act="cerrar">Cancelar</button>
         <button class="btn primary">Guardar cita</button>
       </div>
@@ -2178,7 +2178,7 @@ async function abrirEnlaceCliente(vid, desde = null) {
     <div id="enlace-cont">
       <div class="form-head"><h3>Historial del cliente</h3>${enlaceDesde === 'servicios' ? `<button class="btn small ghost" data-act="ver" data-vid="${v.id}">← Volver</button>` : '<button class="btn small ghost" data-act="cerrar">Cerrar</button>'}</div>
       <p class="hint">Enlace <strong>personal y privado</strong> para que ${esc(c.nombre)} vea el historial de servicios y reparaciones de su <strong>${esc(v.marca)} ${esc(v.modelo)} (${esc(v.placa)})</strong>, sin acceso al resto del sistema. Puedes grabarlo en un sticker NFC o imprimir el código QR.</p>
-      ${!MODO_NUBE ? '<p class="hint" style="color:var(--bad)">El enlace muestra los datos guardados en la nube; en modo local no tendrá información.</p>' : ''}
+      ${!MODO_NUBE ? '<p class="hint u-error">El enlace muestra los datos guardados en la nube; en modo local no tendrá información.</p>' : ''}
       ${v.token ? `
         <div class="enlace-box">
           <div id="qr-box" class="qr-box">Generando QR…</div>
@@ -2192,7 +2192,7 @@ async function abrirEnlaceCliente(vid, desde = null) {
             </div>
             <div id="sticker-box">${bloqueStickersHTML(v)}</div>
             <p class="hint"><strong>Sticker NFC:</strong> con la app gratuita <em>NFC Tools</em> (Android o iPhone) elige Escribir → Agregar registro → URL y pega este enlace.</p>
-            <div class="enlace-botones" style="border-top:1px solid var(--line);padding-top:10px">
+            <div class="enlace-botones u-bt u-pt10">
               <button type="button" class="btn tiny ghost" data-enl="regenerar">Cambiar enlace (el anterior deja de funcionar)</button>
               <button type="button" class="btn tiny danger" data-enl="desactivar">Desactivar enlace</button>
             </div>
@@ -2526,7 +2526,7 @@ function bloqueStickersHTML(v) {
     </div>
     ${cola.length ? `<div class="cola-stickers">
       <span>En cola: ${cola.map((id) => { const x = vehiculo(id); return `<b>${esc(x.marca)} ${esc(x.modelo)} · ${esc(x.placa)}</b>`; }).join(' y ')}</span>
-      <span class="enlace-botones" style="margin:0">
+      <span class="enlace-botones u-m0">
         <button type="button" class="btn tiny primary" data-enl="st-imprimir-cola">Imprimir cola (${cola.length})</button>
         <button type="button" class="btn tiny ghost" data-enl="st-descargar-cola">Descargar cola</button>
         <button type="button" class="btn tiny ghost" data-enl="st-vaciar">Vaciar</button>
@@ -2544,7 +2544,7 @@ function bloqueStickersHTML(v) {
         <button type="button" class="btn tiny ghost" data-enl="st-aj-y" data-d="0.5" title="Mover hacia abajo">▼</button></span>
       ${aj.x || aj.y ? '<button type="button" class="btn tiny ghost" data-enl="st-aj-0">Restablecer</button>' : ''}
     </div>
-    <p class="hint" style="margin:6px 0 0">En la computadora se imprime directo (elige la impresora térmica, tamaño 76 × 130 mm y márgenes "Ninguno"). En tablet o teléfono usa <em>Descargar imagen</em> e imprímela desde la app de la impresora.</p>
+    <p class="hint u-m-t6">En la computadora se imprime directo (elige la impresora térmica, tamaño 76 × 130 mm y márgenes "Ninguno"). En tablet o teléfono usa <em>Descargar imagen</em> e imprímela desde la app de la impresora.</p>
   </div>`;
 }
 

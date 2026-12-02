@@ -116,8 +116,10 @@
 (function () {
   const main = document.querySelector('main'); if (!main) return;
   const movil = window.matchMedia('(max-width: 767px)');
+  // Solo se vigilan las secciones y el diálogo (no los avisos ni el menú)
+  const zonas = [main, document.getElementById('modal')].filter(Boolean);
   function etiquetar() {
-    document.body.querySelectorAll('.table-wrap > table').forEach((t) => {
+    zonas.flatMap((z) => [...z.querySelectorAll('.table-wrap > table')]).forEach((t) => {
       if (t.closest('.doc, .doc-editor, .doc-print') || t.querySelector('tbody input, tbody textarea, tbody select')) { t.classList.remove('tabla-tarjetas'); return; }
       const ths = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
       if (ths.length < 3) return;
@@ -144,8 +146,9 @@
     });
   }
   let pendiente = false;
-  new MutationObserver(() => { if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; etiquetar(); }); })
-    .observe(document.body, { childList: true, subtree: true });
+  const programar = () => { if (pendiente) return; pendiente = true; requestAnimationFrame(() => { pendiente = false; etiquetar(); }); };
+  const obs = new MutationObserver(programar);
+  zonas.forEach((z) => obs.observe(z, { childList: true, subtree: true }));
   movil.addEventListener?.("change", etiquetar);
   etiquetar();
 })();

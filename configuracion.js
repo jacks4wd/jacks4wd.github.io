@@ -86,7 +86,7 @@ function pintarCfgPuntos() {
     <div class="card cfg-barra">
       <div>
         <h2>Puntos de revisión</h2>
-        <p class="hint" style="margin:0">Agrega, edita, ordena o elimina puntos. Los cambios aplican a las revisiones <strong>nuevas</strong>; las ya guardadas conservan sus puntos.</p>
+        <p class="hint u-m0">Agrega, edita, ordena o elimina puntos. Los cambios aplican a las revisiones <strong>nuevas</strong>; las ya guardadas conservan sus puntos.</p>
       </div>
       <div class="cfg-acciones">
         <button type="button" class="btn small ghost" data-cfg="restaurar">Restaurar originales</button>
@@ -103,7 +103,7 @@ const NIVELES_BOTON = { reemplazo: 'Rojo · Reemplazo inmediato', regular: 'Amar
 function juegosHTML() {
   const juegos = cfgEdit.botones || (cfgEdit.botones = []);
   return `<div class="card cfg-juegos">
-    <h3 style="margin-top:0">Botones personalizados</h3>
+    <h3 class="u-mt0">Botones personalizados</h3>
     <p class="hint">Crea tus propios juegos de botones y úsalos en cualquier punto (tipo <strong>"Botones personalizados"</strong>). El <strong>color</strong> de cada botón indica en qué grupo del diagnóstico aparece: rojo = reemplazo inmediato, amarillo = regular, verde = buen estado, gris = no aplica.</p>
     ${juegos.map((j, x) => `<div class="cfg-juego" data-jb="${x}">
       <div class="cfg-sec-cab">
@@ -168,7 +168,7 @@ function pintarCfgTecnicos() {
   $('#cfg-tecnicos').innerHTML = `
     <div class="card">
       <div class="form-head">
-        <div><h2>Técnicos</h2><p class="hint" style="margin:0">Aparecen en la lista "Técnico asignado" de cada revisión.</p></div>
+        <div><h2>Técnicos</h2><p class="hint u-m0">Aparecen en la lista "Técnico asignado" de cada revisión.</p></div>
         <button type="button" class="btn primary" data-tec="guardar">${tecDirty ? 'Guardar •' : 'Guardar'}</button>
       </div>
       ${tecEdit.map((t, i) => `<div class="cfg-tec" data-i="${i}">
@@ -196,7 +196,7 @@ function pintarCfgMensajes() {
     <div class="card cfg-barra">
       <div>
         <h2>Citas y mensajes</h2>
-        <p class="hint" style="margin:0">Motivos de cita y textos de los mensajes de WhatsApp.</p>
+        <p class="hint u-m0">Motivos de cita y textos de los mensajes de WhatsApp.</p>
       </div>
       <div class="cfg-acciones">
         <button type="button" class="btn primary" data-msg="guardar">${msgDirty ? 'Guardar •' : 'Guardar'}</button>
@@ -252,7 +252,7 @@ function pintarCfgPlantillas() {
     <div class="card cfg-barra">
       <div>
         <h2>Plantillas de presupuesto</h2>
-        <p class="hint" style="margin:0">Presupuestos pre-armados. Al usarlos solo se agregan los nombres de los ítems; luego ajustas cantidades, precios y nombres.</p>
+        <p class="hint u-m0">Presupuestos pre-armados. Al usarlos solo se agregan los nombres de los ítems; luego ajustas cantidades, precios y nombres.</p>
       </div>
       <div class="cfg-acciones">
         <button type="button" class="btn small ghost" data-pl="nueva">+ Nueva plantilla</button>
@@ -501,7 +501,7 @@ function pintarCfgGarantias() {
     <button type="button" class="btn tiny danger" data-gar="quitar" data-arr="${arr}" data-i="${i}" title="Quitar">✕</button>`;
   const cabecera = (clave, conNota = true) => `
     <label>Título de la sección<input data-path="${clave}.titulo" value="${esc(p[clave].titulo)}"></label>
-    ${conNota ? `<label style="margin-top:8px">Texto debajo del título <span class="opt">(opcional)</span><input data-path="${clave}.nota" value="${esc(p[clave].nota || '')}"></label>` : ''}`;
+    ${conNota ? `<label class="u-mt8">Texto debajo del título <span class="opt">(opcional)</span><input data-path="${clave}.nota" value="${esc(p[clave].nota || '')}"></label>` : ''}`;
   const tablaTiempos = (clave, etiqueta, boton) => `
     <div class="card">
       ${cabecera(clave)}
@@ -528,7 +528,7 @@ function pintarCfgGarantias() {
     <div class="card cfg-barra">
       <div>
         <h2>Póliza de garantías</h2>
-        <p class="hint" style="margin:0">Es la página que abre el enlace «Haz clic aquí para verificar nuestra póliza de garantías» de los presupuestos. Toca el cuadro del logo para agregar la imagen de cada marca.</p>
+        <p class="hint u-m0">Es la página que abre el enlace «Haz clic aquí para verificar nuestra póliza de garantías» de los presupuestos. Toca el cuadro del logo para agregar la imagen de cada marca.</p>
       </div>
       <div class="cfg-acciones">
         <a class="btn small ghost" href="${esc(urlGarantias())}" target="_blank" rel="noopener">Ver póliza publicada</a>
@@ -541,7 +541,7 @@ function pintarCfgGarantias() {
     ${tablaTiempos('electricas', 'Pieza', '+ Agregar pieza')}
     <div class="card">
       ${cabecera('manoObra', false)}
-      <label style="margin-top:8px">Texto<textarea rows="3" data-path="manoObra.texto">${esc(p.manoObra.texto)}</textarea></label>
+      <label class="u-mt8">Texto<textarea rows="3" data-path="manoObra.texto">${esc(p.manoObra.texto)}</textarea></label>
     </div>
     <div class="card">
       ${cabecera('condiciones')}
@@ -566,18 +566,18 @@ function elegirLogo(nombre, actual) {
       <div class="aceite-editor">
         <div class="foto-box" id="logo-box">
           <div id="logo-preview"></div>
-          <button type="button" class="btn small primary" id="logo-buscar" style="justify-content:center"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg> Buscar en Google</button>
-          <label class="btn small ghost" style="justify-content:center">Elegir archivo<input id="logo-input" type="file" accept="image/*" hidden></label>
+          <button type="button" class="btn small primary u-jc-center" id="logo-buscar"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg> Buscar en Google</button>
+          <label class="btn small ghost u-jc-center">Elegir archivo<input id="logo-input" type="file" accept="image/*" hidden></label>
           <button type="button" class="btn tiny ghost" id="logo-quitar">Quitar logo</button>
         </div>
-        <p class="hint pasos-foto" style="flex:1"><strong>Para agregar el logo:</strong> 1) pulsa <em>Buscar en Google</em>, 2) en la imagen que te guste haz clic derecho → <em>Copiar imagen</em>, 3) vuelve aquí y pulsa <strong>Ctrl + V</strong>. También puedes arrastrar la imagen a esta ventana o elegir un archivo (en la tablet: mantén presionada la imagen → Descargar, y luego <em>Elegir archivo</em>).</p>
+        <p class="hint pasos-foto u-flex1"><strong>Para agregar el logo:</strong> 1) pulsa <em>Buscar en Google</em>, 2) en la imagen que te guste haz clic derecho → <em>Copiar imagen</em>, 3) vuelve aquí y pulsa <strong>Ctrl + V</strong>. También puedes arrastrar la imagen a esta ventana o elegir un archivo (en la tablet: mantén presionada la imagen → Descargar, y luego <em>Elegir archivo</em>).</p>
       </div>
-      <div class="actions" style="margin-top:12px">
+      <div class="actions u-mt12">
         <button type="button" class="btn ghost" id="logo-cancelar">Cancelar</button>
         <button type="button" class="btn primary" id="logo-ok">Usar este logo</button>
       </div>`);
     const pintar = () => {
-      $('#logo-preview').innerHTML = foto ? `<img src="${esc(foto)}" alt="" style="object-fit:contain">` : '<div class="sin-foto">Sin logo</div>';
+      $('#logo-preview').innerHTML = foto ? `<img src="${esc(foto)}" alt="" class="u-contain">` : '<div class="sin-foto">Sin logo</div>';
       $('#logo-quitar').hidden = !foto;
     };
     pintar();

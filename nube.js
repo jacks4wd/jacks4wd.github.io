@@ -279,9 +279,9 @@ const Nube = (() => {
       <p class="hint">Cambia la contraseña del usuario con el que entraste (<strong>${esc((sesion?.email || '').split('@')[0])}</strong>). Usa al menos 10 caracteres, mezclando letras y números.</p>
       <form id="form-clave">
         <label>Contraseña actual<input name="c0" type="password" autocomplete="current-password" required></label>
-        <label style="margin-top:8px">Nueva contraseña<input name="c1" type="password" autocomplete="new-password" minlength="10" required></label>
-        <label style="margin-top:8px">Repite la nueva contraseña<input name="c2" type="password" autocomplete="new-password" minlength="10" required></label>
-        <p id="clave-msg" class="hint" style="color:var(--bad)"></p>
+        <label class="u-mt8">Nueva contraseña<input name="c1" type="password" autocomplete="new-password" minlength="10" required></label>
+        <label class="u-mt8">Repite la nueva contraseña<input name="c2" type="password" autocomplete="new-password" minlength="10" required></label>
+        <p id="clave-msg" class="hint u-error"></p>
         <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button class="btn primary">Guardar contraseña</button></div>
       </form>`);
     $('#form-clave').onsubmit = async (e) => {
@@ -393,7 +393,7 @@ const Nube = (() => {
     abrirModal(`
       <h3>La base de datos en la nube está vacía</h3>
       <p>¿Quieres subir los datos que ya tienes registrados? Solo hay que hacerlo una vez.</p>
-      <div class="actions" style="justify-content:flex-start;flex-wrap:wrap">
+      <div class="actions u-jc-start u-wrap">
         ${hayLocal ? `<button class="btn primary" id="mig-local">Subir los datos de este equipo (${local.clientes.length} clientes)</button>` : ''}
         <label class="btn ${hayLocal ? 'ghost' : 'primary'}">Elegir archivo taller.json o copia exportada
           <input type="file" id="mig-archivo" accept=".json,application/json" hidden>

@@ -202,10 +202,10 @@ function vehiculoRegistradoHTML() {
   if (!presEdit) return '';
   if (presOtroDe && cliente(presOtroDe)) {
     const c = cliente(presOtroDe);
-    return `<div class="seleccion" style="margin-top:8px">
+    return `<div class="seleccion u-mt8">
       <strong>${esc(c.nombre)}</strong> · nuevo vehículo
-      <div id="pres-otro-veh" style="margin-top:8px">${camposVehiculoHTML()}</div>
-      <div class="actions" style="justify-content:flex-start;margin-top:6px">
+      <div id="pres-otro-veh" class="u-mt8">${camposVehiculoHTML()}</div>
+      <div class="actions u-jc-start u-mt6">
         <button type="button" class="btn small primary" data-pact="otro-veh-guardar">Agregar vehículo</button>
         <button type="button" class="btn small ghost" data-pact="otro-veh-cancelar">Cancelar</button>
       </div>
@@ -214,7 +214,7 @@ function vehiculoRegistradoHTML() {
   const v = presEdit.vehiculoId && vehiculo(presEdit.vehiculoId);
   if (!v) return '';
   const c = cliente(v.clienteId);
-  return `<div class="seleccion pres-veh-sel" style="margin-top:8px">
+  return `<div class="seleccion pres-veh-sel u-mt8">
     <span>Cliente registrado: <strong>${esc(c?.nombre || '')}</strong> · ${esc(v.marca)} ${esc(v.modelo)} · ${esc(v.placa)}</span>
     <button type="button" class="btn tiny ghost" data-pact="otro-veh">+ Otro vehículo de este cliente</button>
   </div>`;
@@ -391,11 +391,11 @@ function panelAprobacionHTML() {
       </table>
     </div>
     <div class="aprob-totales" id="aprob-totales"></div>
-    <div class="grid" style="margin-top:10px">
+    <div class="grid u-mt10">
       <label>Técnico asignado a la reparación *<select id="aprob-tecnico">${opcionesTecnico(a.tecnico)}</select></label>
       <label id="aprob-tecnico-otro-wrap" ${otro ? '' : 'hidden'}>Nombre del técnico<input id="aprob-tecnico-otro" value="${otro ? esc(a.tecnico) : ''}"></label>
     </div>
-    <div class="actions" style="margin-top:12px">
+    <div class="actions u-mt12">
       <button type="button" class="btn ghost" data-pact="aprob-cancelar">Cancelar</button>
       <button type="button" class="btn primary" data-pact="aprob-confirmar">Confirmar aprobación</button>
     </div>
@@ -432,7 +432,7 @@ function pintarPanelEstado() {
       <h3>Estado del presupuesto: <span class="estado-pres ${p.estado}">${ESTADOS_PRES[p.estado]}</span></h3>
       <div class="rep-cerrada"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Su reparación ${numRep(rep.numero)} está <strong>${rep.estado === 'cancelado' ? 'cancelada' : 'culminada'}</strong>. La aprobación ya no se puede modificar.
         ${p.aprobacion ? `<br>Aprobado el ${fmtFecha(p.aprobacion.fecha)} · ${ap.length} de ${p.aprobacion.items.length} ítem(s) · Total aprobado $${fmtUSD(totalesPres({ items: ap }).total)}` : ''}</div>
-      <div class="actions" style="justify-content:flex-start;margin-top:8px"><button type="button" class="btn small primary" data-pact="ver-reparacion">Ver reparación</button>${p.aprobacion ? '<button type="button" class="btn small wa" data-pact="informar-equipo">Informar al equipo</button>' : ''}</div>
+      <div class="actions u-jc-start u-mt8"><button type="button" class="btn small primary" data-pact="ver-reparacion">Ver reparación</button>${p.aprobacion ? '<button type="button" class="btn small wa" data-pact="informar-equipo">Informar al equipo</button>' : ''}</div>
     </div>`;
     return;
   }
@@ -449,7 +449,7 @@ function pintarPanelEstado() {
       </div>` : '';
     resumen = `${avisoNuevos}<div class="pres-aprob-resumen">
       <div>Aprobado el <strong>${fmtFecha(p.aprobacion.fecha)}</strong> · ${ap.length} de ${p.aprobacion.items.length} ítem(s) · Total aprobado <strong>$${fmtUSD(t.total)}</strong>${p.aprobacion.tecnico ? ` · Técnico: ${esc(p.aprobacion.tecnico)}` : ''}</div>
-      <div class="actions" style="justify-content:flex-start;margin-top:8px">
+      <div class="actions u-jc-start u-mt8">
         <button type="button" class="btn small wa" data-pact="informar-equipo">${p.aprobacion.equipoInformado ? 'Informar de nuevo al equipo' : 'Informar al equipo'}</button>
         <button type="button" class="btn small ghost" data-pact="aprob-modificar">Modificar aprobación</button>
         ${p.reparacionId ? '<button type="button" class="btn small primary" data-pact="ver-reparacion">Ver reparación</button>' : ''}

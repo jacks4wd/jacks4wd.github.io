@@ -25,7 +25,7 @@ function renderClientes() {
     cont.innerHTML = `
       <div class="card">
         <div class="form-head">
-          <div><h2>Registro de clientes</h2><p class="hint" style="margin:0">Todos los clientes registrados desde cualquier pestaña. Busca por nombre, teléfono, placa o vehículo.</p></div>
+          <div><h2>Registro de clientes</h2><p class="hint u-m0">Todos los clientes registrados desde cualquier pestaña. Busca por nombre, teléfono, placa o vehículo.</p></div>
           <div class="cli-cab-acc"><span class="contador" id="cli-total"></span>
           <button type="button" class="btn primary" id="cli-nuevo">+ Crear nuevo cliente</button></div>
         </div>
@@ -109,7 +109,7 @@ function verCliente(cid) {
           <small>${esc(textoUso(u)) || 'Sin historial'}${v.color ? ' · Color: ' + esc(v.color) : ''}</small>
         </div>`; }).join('') || '<p class="hint">Sin vehículos.</p>'}
     </div>
-    <div class="actions" style="justify-content:flex-start">
+    <div class="actions u-jc-start">
       <button class="btn small primary" data-cliver="editar"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg> Editar</button>
     </div>`);
   $('#modal-body').onclick = (e) => {
@@ -155,7 +155,7 @@ function editarCliente(cid) {
         <input id="cle-unir-buscar" type="search" placeholder="Buscar el cliente correcto por nombre, teléfono o placa…" autocomplete="off">
         <div id="cle-unir-res" class="picker-list"></div>
       </details>
-      <div class="actions" style="margin-top:12px">
+      <div class="actions u-mt12">
         <button type="button" class="btn ghost" data-act="cerrar">Cancelar</button>
         <button type="button" class="btn primary" data-cle="guardar">Guardar</button>
       </div>`);

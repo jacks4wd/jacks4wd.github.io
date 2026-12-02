@@ -10,14 +10,14 @@
 <link rel="apple-touch-icon" href="img/icono-app.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#b43a08">
+<meta name="color-scheme" content="light">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Jacks4WD">
-<!-- Barlow, la misma tipografía de la tienda; sin internet se usa la del sistema -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=970b9a2ce5">
+<!-- Barlow (la tipografía de la tienda) viene con la app: funciona sin internet -->
+<link rel="preload" href="fonts/barlow-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow-600-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=e38c11064d">
 </head>
 <body>
 <header class="topbar">
@@ -77,7 +77,7 @@
         <h2 id="titulo-form">Nuevo cambio de aceite</h2>
         <button type="button" id="btn-volver-sv" class="btn small ghost">← Volver al listado</button>
       </div>
-      <h3 class="subtitulo" style="margin-top:0">Cliente</h3>
+      <h3 class="subtitulo u-mt0">Cliente</h3>
       <div id="sv-buscar-box">
       <input id="buscar-nuevo" type="search" placeholder="Nombre, teléfono o placa…" autocomplete="off">
       <div id="resultados-nuevo" class="resultados"></div>
@@ -175,7 +175,7 @@
       <div class="form-head">
         <div>
           <h2>Enviar mensaje manual</h2>
-          <p class="hint" style="margin:0">Envía un recordatorio, un mensaje libre o una prueba a cualquier cliente, sin esperar los 3 meses.</p>
+          <p class="hint u-m0">Envía un recordatorio, un mensaje libre o una prueba a cualquier cliente, sin esperar los 3 meses.</p>
         </div>
         <button id="btn-mensaje-manual" class="btn wa"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg> Enviar mensaje</button>
       </div>
@@ -242,7 +242,7 @@
       <div class="form-head">
         <div>
           <h2>Catálogo de aceites</h2>
-          <p class="hint" style="margin:0">Los productos de aquí aparecen al registrar un cambio de aceite. Toca un producto para agregarle la foto del envase.</p>
+          <p class="hint u-m0">Los productos de aquí aparecen al registrar un cambio de aceite. Toca un producto para agregarle la foto del envase.</p>
         </div>
         <button id="btn-nuevo-aceite" class="btn primary">+ Agregar aceite</button>
       </div>
@@ -287,7 +287,7 @@
         <div class="form-head">
           <div>
             <h2>Reparaciones</h2>
-            <p class="hint" style="margin:0">Se crean al aprobar un presupuesto, desde un diagnóstico o manualmente. Registro de lo reparado, sin precios.</p>
+            <p class="hint u-m0">Se crean al aprobar un presupuesto, desde un diagnóstico o manualmente. Registro de lo reparado, sin precios.</p>
           </div>
           <button type="button" class="btn primary solo-admin" id="btn-nueva-rep">+ Nueva reparación</button>
         </div>
@@ -374,15 +374,15 @@
 <script src="nube-config.js?v=549ba105a0"></script>
 <script src="garantias-datos.js?v=a258058eab"></script>
 <script src="aceites-fotos.js?v=0db4da2da7"></script>
-<script src="app.js?v=6d145f81ad"></script>
-<script src="presupuestos.js?v=1ce0107e4d"></script>
-<script src="revisiones.js?v=125eef745c"></script>
-<script src="reparaciones.js?v=3909554851"></script>
-<script src="ingresos.js?v=49a0b7019e"></script>
-<script src="notas.js?v=8668e8414e"></script>
-<script src="configuracion.js?v=d41ac0eeec"></script>
-<script src="clientes.js?v=f597445ed7"></script>
-<script src="nube.js?v=e45412aa8b"></script>
-<script src="menu.js?v=d545216a2a"></script>
+<script src="app.js?v=ab6b3f2890"></script>
+<script src="presupuestos.js?v=124810ce6f"></script>
+<script src="revisiones.js?v=18966f3102"></script>
+<script src="reparaciones.js?v=36313110c4"></script>
+<script src="ingresos.js?v=d166826043"></script>
+<script src="notas.js?v=09508bf27b"></script>
+<script src="configuracion.js?v=fcfd55946b"></script>
+<script src="clientes.js?v=1a37274fc4"></script>
+<script src="nube.js?v=ced1bc3796"></script>
+<script src="menu.js?v=7adc2e7e00"></script>
 </body>
 </html>

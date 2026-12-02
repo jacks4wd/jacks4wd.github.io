@@ -272,7 +272,7 @@ function pintarNotas() {
     <div class="form-head">
       <div>
         <h2>Notas de entrega</h2>
-        <p class="hint" style="margin:0">Crea la nota a mano, o desde un presupuesto o una reparación con su botón «Crear nota de entrega». Al cerrarla se registra el pago en las cuentas.</p>
+        <p class="hint u-m0">Crea la nota a mano, o desde un presupuesto o una reparación con su botón «Crear nota de entrega». Al cerrarla se registra el pago en las cuentas.</p>
       </div>
       <div class="nota-nuevas">
         <button type="button" class="btn primary" data-nt="nueva">+ Nota manual</button>
@@ -452,7 +452,7 @@ function pintarEditorNota() {
     </div>
 
     ${cerrada ? '' : `<div class="card pres-buscar">
-      ${n.origen ? `<p class="hint" style="margin:0 0 8px">Creada desde: <strong>${origenTexto(n)}</strong></p>` : ''}
+      ${n.origen ? `<p class="hint u-m0-b8">Creada desde: <strong>${origenTexto(n)}</strong></p>` : ''}
       <input id="nt-buscar-veh" type="search" placeholder="Opcional: buscar cliente registrado por nombre, teléfono o placa para llenar sus datos…" autocomplete="off">
       <div id="nt-res-veh" class="picker-list"></div>
     </div>`}
@@ -480,7 +480,7 @@ function pintarEditorNota() {
         <div class="doc-fila2 doc-fila-opc">
           <label>TÉCNICO: ${cerrada ? `<span>${esc(n.tecnico || '—')}</span>` : `<select id="nt-tecnico">${opcionesTecnico(n.tecnico).replace('>Selecciona…<', '>Sin técnico (solo venta)<')}</select>
             <input id="nt-tecnico-otro" value="${otro ? esc(n.tecnico) : ''}" placeholder="Nombre" ${otro ? '' : 'hidden'}>`}</label>
-          <label class="r">N° NOTA: ${cerrada ? `<span>${n.numero}</span>` : `<input id="nt-numero" inputmode="numeric" value="${n.numero}" style="max-width:90px">`}</label>
+          <label class="r">N° NOTA: ${cerrada ? `<span>${n.numero}</span>` : `<input id="nt-numero" inputmode="numeric" value="${n.numero}" class="u-maxw90">`}</label>
         </div>
       </div>
 
@@ -1074,7 +1074,7 @@ function detalleCuentaHTML(cuenta) {
   const pend = movs.filter((m) => m.sinBs).length;
   return `<div class="card">
     <div class="form-head">
-      <div><h2>${esc(nombreMetodo(cuenta))}</h2><p class="hint" style="margin:0">Saldo actual: <strong class="${s < 0 ? 'neg' : ''}">${fmtMontoCuenta(cuenta, s)}</strong></p></div>
+      <div><h2>${esc(nombreMetodo(cuenta))}</h2><p class="hint u-m0">Saldo actual: <strong class="${s < 0 ? 'neg' : ''}">${fmtMontoCuenta(cuenta, s)}</strong></p></div>
       <div class="nota-nuevas">
         <button type="button" class="btn primary" data-adm="retirar" data-cuenta="${cuenta}">Retirar saldo</button>
         <button type="button" class="btn small ghost" data-adm="cuentas">← Todas las cuentas</button>
@@ -1111,7 +1111,7 @@ function formRetiro(cuenta) {
         <label>Fecha<input name="fecha" type="date" value="${hoyISO()}" required></label>
       </div>
       <label class="full">Motivo<input name="motivo" placeholder="Ej: pago a proveedor, retiro personal…"></label>
-      <p id="retiro-msg" class="hint" style="color:var(--bad)"></p>
+      <p id="retiro-msg" class="hint u-error"></p>
       <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button class="btn primary">Registrar retiro</button></div>
     </form>`);
   setTimeout(() => $('#form-retiro [name="monto"]').focus(), 30);
@@ -1200,7 +1200,7 @@ function cobrarHTML() {
     <div class="form-head">
       <div>
         <h2>Cuentas por cobrar</h2>
-        <p class="hint" style="margin:0">Notas cerradas con el método «Crédito». Registra abonos parciales o el pago completo: cada abono entra a la cuenta con que se recibió.</p>
+        <p class="hint u-m0">Notas cerradas con el método «Crédito». Registra abonos parciales o el pago completo: cada abono entra a la cuenta con que se recibió.</p>
       </div>
     </div>
     <div class="tarjetas">
@@ -1243,7 +1243,7 @@ function formAbono(nota) {
         <label>Fecha<input name="fecha" type="date" value="${hoyISO()}" required></label>
         <label>Referencia<input name="ref" placeholder="Opcional"></label>
       </div>
-      <p id="abono-msg" class="hint" style="color:var(--bad)"></p>
+      <p id="abono-msg" class="hint u-error"></p>
       <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button class="btn primary">Registrar abono</button></div>
     </form>`);
   const f = $('#form-abono');

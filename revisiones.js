@@ -315,7 +315,7 @@ function clienteHTML() {
       <div><strong>${esc(c.nombre)}</strong> · ${esc(c.telefono)}<br><span class="hint">Nuevo vehículo para este cliente:</span></div>
       <button type="button" class="btn small ghost" data-rv="cambiar-cliente">Cancelar</button>
     </div>
-    <div id="rv-otro-vehiculo" style="margin-top:8px">${camposVehiculoHTML(rvEdit._vehNuevo || {})}</div>`;
+    <div id="rv-otro-vehiculo" class="u-mt8">${camposVehiculoHTML(rvEdit._vehNuevo || {})}</div>`;
   }
   const n = rvEdit._nuevo || {};
   return `
@@ -366,7 +366,7 @@ function pintarEditorRev() {
         <div class="rv-tipos">
           ${['basica', 'completa'].map((k) => [k, nombreTipo(r, k)]).map(([k, n]) => `<button type="button" class="rv-tipo ${r.tipo === k ? 'activo' : ''}" data-tipo="${k}">${n}</button>`).join('')}
         </div>
-        <div class="grid" style="margin-top:12px">
+        <div class="grid u-mt12">
           <label>Técnico asignado *
             <select id="rv-tecnico">
               <option value="">Selecciona…</option>
@@ -674,7 +674,7 @@ function docRevHTML(rev) {
       <thead><tr><th>PUNTO REVISADO</th><th>ESTADO</th><th>OBSERVACIONES</th></tr></thead>
       <tbody>${filas}</tbody>
     </table>
-    ${rev.observaciones ? `<div class="doc-obs" style="border-top:1px solid #111;margin-top:8px">
+    ${rev.observaciones ? `<div class="doc-obs u-bt-ink u-mt8">
       <div class="lbl">Observaciones generales</div>
       <div class="obs-texto">${esc(rev.observaciones).replace(/\n/g, '<br>')}</div>
     </div>` : ''}
