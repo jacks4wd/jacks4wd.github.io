@@ -681,10 +681,6 @@ button.rep-estado { cursor: pointer; }
   .storage { gap: 6px; }
   .pill { font-size: 11px; padding: 3px 8px; }
   #btn-exportar, .storage label.solo-admin { display: none !important; } /* respaldo: desde la computadora */
-  /* Todas las secciones a la vista: cuadrícula de 3 columnas en lugar de una tira que esconde pestañas */
-  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px 8px; overflow: visible; }
-  .tab { padding: 8px 6px; min-height: 44px; border-bottom: 0; border-radius: 8px; white-space: normal; text-align: center; font-size: 14px; line-height: 1.2; }
-  .tab.active { background: var(--primary-tint); box-shadow: none; }
   main { padding: 10px; }
   .card { padding: 14px; }
 
@@ -1027,20 +1023,141 @@ button.link { background: none; border: 0; padding: 0; font: inherit; color: var
   .filtros:has(.cxc-check) { flex-wrap: wrap; }
 }
 
-/* ---------- Tablet y teléfono: cabecera y pestañas compactas ---------- */
+/* ---------- Tablet y teléfono: encabezados de sección ---------- */
 .btn-txt-corto { display: none; }
 @media screen and (max-width: 900px) {
   .form-head { flex-wrap: wrap; align-items: flex-start; }
   .form-head > div:first-child { flex: 1 1 280px; }
 }
-@media screen and (max-width: 700px) {
-  .btn-txt-largo, #btn-ir-config .btn-txt { display: none; }
-  .btn-txt-corto { display: inline; }
-  .storage .btn.small { min-height: 40px; padding: 6px 10px; font-size: 13px; }
-  .wa-sel select { min-height: 40px; }
-  .tab { min-height: 40px; padding: 6px 4px; font-size: 13.5px; }
+
+/* ---------- Menú de secciones: cajón lateral en teléfono y tablet ---------- */
+/* En computadora (≥1024 px) todo sigue como pestañas; estas piezas solo existen en el cajón */
+.btn-menu, .menu-velo, .menu-cabeza, .menu-grupo, .menu-pie, .tab-ico, .seccion-actual, .accesos { display: none; }
+.tab-txt { pointer-events: none; }
+
+@media screen and (max-width: 1023px) {
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    flex-wrap: nowrap; gap: 10px; padding: 8px 12px; min-height: 60px;
+    box-shadow: 0 1px 0 var(--line), 0 4px 12px rgba(15, 15, 16, .05);
+  }
+  .brand { gap: 10px; min-width: 0; flex: 0 1 auto; }
+  .brand .app-titulo { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; }
+  .logo-img { height: 30px; }
+  .seccion-actual {
+    display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    padding-left: 10px; border-left: 2px solid var(--line); font-weight: 600; font-size: 15px; color: var(--text);
+  }
+  .btn-menu {
+    display: inline-grid; place-items: center; position: relative; flex: none;
+    width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-alt);
+    color: var(--text); cursor: pointer;
+  }
+  .btn-menu:active { background: var(--line); }
+  .btn-menu-aviso { position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 0 2px var(--surface-alt); }
+  .accesos { display: flex; gap: 6px; margin-left: auto; flex: none; }
+  .accesos .btn { min-height: 44px; padding: 8px 14px; font-size: 14px; border-radius: 12px; white-space: nowrap; }
+  .accesos .ico { width: 15px; height: 15px; }
+
+  /* Cajón */
+  .tabs {
+    position: fixed; inset: 0 auto 0 0; z-index: 60;
+    width: min(320px, 86vw); display: flex; flex-direction: column; gap: 2px;
+    padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
+    background: #fff; border-bottom: 0; border-radius: 0 18px 18px 0;
+    box-shadow: 0 14px 32px rgba(15, 15, 16, .16), 0 3px 8px rgba(15, 15, 16, .08);
+    transform: translateX(-104%); visibility: hidden;
+    transition: transform .3s cubic-bezier(.22, 1, .36, 1), visibility 0s linear .3s;
+  }
+  body.menu-abierto .tabs { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.22, 1, .36, 1); }
+  .menu-velo { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(15, 15, 16, .42); opacity: 0; transition: opacity .25s ease; }
+  body.menu-abierto .menu-velo { opacity: 1; }
+  body.menu-abierto { overflow: hidden; }
+
+  .menu-cabeza { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 10px 8px; }
+  .menu-logo { height: 30px; width: auto; }
+  .btn-menu-cerrar { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: var(--muted); cursor: pointer; }
+  .btn-menu-cerrar:active { background: var(--bg); }
+  .menu-grupo { display: block; margin: 14px 12px 4px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+  .tabs .tab {
+    display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 10px 12px;
+    border-radius: 10px; font-size: 16px; font-weight: 500; color: var(--text); text-align: left; white-space: nowrap; box-shadow: none;
+  }
+  .tabs .tab:active { background: var(--bg); }
+  .tabs .tab.active { color: var(--primary); background: var(--primary-tint); font-weight: 700; box-shadow: none; }
+  .tab-ico { display: block; flex: none; width: 22px; height: 22px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tab.active .tab-ico { stroke: currentColor; }
+  .tabs .tab .badge { margin-left: auto; }
+
+  /* Sesión, WhatsApp y ajustes, al pie del cajón */
+  .menu-pie { display: block; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
+  .menu-pie .menu-grupo { margin-top: 12px; }
+  .menu-pie .storage { display: flex; flex-direction: column; align-items: stretch; gap: 2px; }
+  .menu-pie .pill { align-self: flex-start; margin: 2px 12px 6px; font-size: 12px; }
+  .menu-pie .wa-sel { display: flex; justify-content: space-between; min-height: 48px; padding: 4px 12px; font-size: 15px; font-weight: 500; color: var(--text); }
+  .menu-pie .wa-sel select { min-height: 40px; font-size: 14px; }
+  .menu-pie .btn.small {
+    justify-content: flex-start; width: 100%; min-height: 48px; padding: 10px 12px; gap: 14px;
+    border: 0; border-radius: 10px; background: none; font-size: 15px; font-weight: 500; color: var(--text);
+  }
+  .menu-pie .btn.small:active { background: var(--bg); }
+  .menu-pie .btn .ico { width: 20px; height: 20px; color: var(--muted); }
+  .menu-pie #btn-salir { color: var(--bad); }
 }
-/* Tablet en vertical: las 10 secciones en dos filas de 5 */
-@media screen and (min-width: 481px) and (max-width: 700px) {
-  .tabs { grid-template-columns: repeat(5, 1fr); }
+/* Teléfono: sin el nombre de la sección arriba (ya se ve en el contenido) y accesos solo con su verbo */
+@media screen and (max-width: 559px) {
+  .seccion-actual { display: none; }
+  .topbar { gap: 8px; padding: 8px 10px; }
+  .accesos .btn { padding: 8px 10px; font-size: 13.5px; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .tabs, .menu-velo { transition: none !important; }
+}
+
+/* ---------- Teléfono: listados como tarjetas (sin deslizar la tabla de lado) ---------- */
+.ini-sticker-fila .ini-info { flex: 1 1 220px; }
+@media screen and (max-width: 767px) {
+  .table-wrap:has(> .tabla-tarjetas) { overflow: visible; }
+  .tabla-tarjetas thead { display: none; }
+  .tabla-tarjetas, .tabla-tarjetas tbody, .tabla-tarjetas tfoot { display: block; width: 100%; }
+  .tabla-tarjetas tr {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
+    padding: 12px 14px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff;
+  }
+  .tabla-tarjetas tbody tr:hover, .tabla-tarjetas tbody tr:active { border-color: var(--primary-borde); }
+  .tabla-tarjetas td, .tabla-tarjetas tfoot th {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+    flex: 1 1 100%; padding: 3px 0; border: 0; white-space: normal; text-align: right; min-width: 0;
+  }
+  .tabla-tarjetas td::before, .tabla-tarjetas tfoot th::before {
+    content: attr(data-label); flex: none; text-align: left; font-size: 13px; font-weight: 600; color: var(--muted);
+  }
+  .tabla-tarjetas td[data-label=""]::before, .tabla-tarjetas td.td-titulo::before { content: none; }
+  /* Primera celda: el título de la tarjeta */
+  .tabla-tarjetas td.td-titulo { justify-content: flex-start; text-align: left; font-size: 16px; font-weight: 700; padding-bottom: 6px; }
+  /* Celda de acciones: botones a lo ancho, al pie de la tarjeta */
+  .tabla-tarjetas td.td-acciones { justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding-top: 8px; margin-top: 4px; border-top: 1px solid var(--line); }
+  .tabla-tarjetas td.td-acciones::before { content: none; }
+  .tabla-tarjetas td:empty { display: none; }
+  .tabla-tarjetas tfoot tr { background: var(--surface-alt); }
+}
+@media screen and (max-width: 767px) {
+  .tabla-tarjetas td, .tabla-tarjetas th { position: static !important; box-shadow: none !important; background: none !important; }
+  .nota-nuevas, .form-head > .btn { width: 100%; }
+  .nota-nuevas .btn { flex: 1 1 auto; justify-content: center; }
+}
+/* Barras fijas de los editores: quedan debajo de la barra superior fija */
+@media screen and (max-width: 1023px) {
+  .pres-toolbar, .cfg-barra { top: 60px; }
+  .rv-resumen { top: 68px; max-height: calc(100vh - 76px); }
+}
+@media screen and (max-width: 767px) {
+  .tabla-tarjetas .td-val { min-width: 0; }
+  .tabla-tarjetas td.td-largo { flex-direction: column; align-items: stretch; gap: 2px; text-align: left; }
+  .tabla-tarjetas td.td-largo .td-val small { display: inline; }
+}
+/* Editores de documentos: si la hoja es más ancha que la pantalla, solo la hoja se desliza;
+   la barra de botones y el buscador se quedan fijos a la izquierda */
+#pres-editor > :not(.doc), #rep-editor > :not(.doc) { position: sticky; left: 0; }
+@media screen and (max-width: 700px) { #pres-editor > .pres-toolbar { top: auto; } }

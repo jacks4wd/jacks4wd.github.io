@@ -248,7 +248,7 @@ const Nube = (() => {
     document.body.classList.toggle('rol-admin', esAdmin());
     // El taller ve la pestaña como "Reparaciones" (solo lectura, sin presupuestos)
     const tabPres = $('#tab-btn-presupuestos');
-    if (tabPres) tabPres.textContent = esAdmin() ? 'Presupuestos' : 'Reparaciones';
+    if (tabPres) (tabPres.querySelector('.tab-txt') || tabPres).textContent = esAdmin() ? 'Presupuestos' : 'Reparaciones';
     if (!esAdmin() && typeof irSubtabPres === 'function') irSubtabPres('reparaciones');
     // Si el taller estaba en una pestaña restringida, volver al inicio
     const activa = $('.tab.active')?.dataset.tab;

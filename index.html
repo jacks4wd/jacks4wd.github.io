@@ -17,13 +17,19 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=58eb9eb138">
+<link rel="stylesheet" href="styles.css?v=73663d3b1b">
 </head>
 <body>
 <header class="topbar">
+  <button type="button" class="btn-menu" id="btn-menu" aria-label="Abrir menú de secciones" aria-controls="menu-secciones" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="btn-menu-aviso" id="menu-aviso" hidden></span></button>
   <div class="brand">
     <img src="img/logo.png" class="logo-img" alt="Jacks4WD">
     <h1 class="app-titulo">Registro de clientes<br>y servicios</h1>
+    <span class="seccion-actual" id="seccion-actual" aria-hidden="true">Inicio</span>
+  </div>
+  <div class="accesos" aria-label="Accesos rápidos">
+    <button type="button" class="btn small ghost" data-rapido="servicio"><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Servicio</button>
+    <button type="button" class="btn small primary solo-admin" data-rapido="presupuesto"><svg class="ico" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Presupuesto</button>
   </div>
   <div class="storage">
     <span id="estado-datos" class="pill">Sin conectar</span>
@@ -39,17 +45,25 @@
   </div>
 </header>
 
-<nav class="tabs" aria-label="Secciones">
-  <button class="tab active" data-tab="inicio" aria-current="page">Inicio</button>
-  <button class="tab" data-tab="servicios">Servicios</button>
-  <button class="tab" data-tab="citas">Citas</button>
-  <button class="tab" data-tab="revisiones">Revisiones</button>
-  <button class="tab" data-tab="presupuestos" id="tab-btn-presupuestos">Presupuestos</button>
-  <button class="tab solo-admin" data-tab="notas">Notas de entrega</button>
-  <button class="tab solo-admin" data-tab="cobrar">Cuentas por cobrar <span id="badge-cobrar" class="badge" hidden>0</span></button>
-  <button class="tab solo-admin" data-tab="admin">Administración</button>
-  <button class="tab solo-admin" data-tab="clientes">Clientes</button>
-  <button class="tab solo-admin" data-tab="recordatorios">Recordatorios <span id="badge-recordatorios" class="badge" hidden>0</span></button>
+<div class="menu-velo" id="menu-velo" hidden></div>
+<nav class="tabs" id="menu-secciones" aria-label="Secciones">
+  <div class="menu-cabeza">
+    <img src="img/logo.png" class="menu-logo" alt="">
+    <button type="button" class="btn-menu-cerrar" id="btn-menu-cerrar" aria-label="Cerrar menú"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <p class="menu-grupo">Taller</p>
+  <button class="tab active" data-tab="inicio" aria-current="page"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span class="tab-txt">Inicio</span></button>
+  <button class="tab" data-tab="servicios"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg><span class="tab-txt">Servicios</span></button>
+  <button class="tab" data-tab="citas"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="tab-txt">Citas</span></button>
+  <button class="tab" data-tab="revisiones"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M9 13l2 2 4-4"/></svg><span class="tab-txt">Revisiones</span></button>
+  <button class="tab" data-tab="presupuestos" id="tab-btn-presupuestos"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="tab-txt">Presupuestos</span></button>
+  <p class="menu-grupo solo-admin">Administración</p>
+  <button class="tab solo-admin" data-tab="notas"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span class="tab-txt">Notas de entrega</span></button>
+  <button class="tab solo-admin" data-tab="cobrar"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-2"/><path d="M14 9h7v6h-7a3 3 0 0 1 0-6z"/></svg><span class="tab-txt">Cuentas por cobrar</span> <span id="badge-cobrar" class="badge" hidden>0</span></button>
+  <button class="tab solo-admin" data-tab="admin"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg><span class="tab-txt">Administración</span></button>
+  <button class="tab solo-admin" data-tab="clientes"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.5 2.4 3.5 5.2"/></svg><span class="tab-txt">Clientes</span></button>
+  <button class="tab solo-admin" data-tab="recordatorios"><svg class="tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span class="tab-txt">Recordatorios</span> <span id="badge-recordatorios" class="badge" hidden>0</span></button>
+  <div class="menu-pie" id="menu-pie"><p class="menu-grupo">Cuenta y ajustes</p></div>
 </nav>
 
 <main>
@@ -370,6 +384,7 @@
 <script src="notas.js?v=01b66eb538"></script>
 <script src="configuracion.js?v=d41ac0eeec"></script>
 <script src="clientes.js?v=f597445ed7"></script>
-<script src="nube.js?v=9f86e4f7b3"></script>
+<script src="nube.js?v=e45412aa8b"></script>
+<script src="menu.js?v=6194e21fc3"></script>
 </body>
 </html>
