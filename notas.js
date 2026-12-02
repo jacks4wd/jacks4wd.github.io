@@ -506,7 +506,8 @@ function pintarEditorNota() {
         <thead><tr><th>CANTIDAD</th><th>DESCRIPCIÓN</th><th>SKU</th><th class="num">COSTO USD</th><th class="num">PRECIO USD</th><th class="num">TOTAL USD</th><th></th></tr></thead>
         <tbody id="nt-lineas">${cerrada ? itemsNota(n).map(filaNotaFijaHTML).join('') : n.items.map(filaNotaHTML).join('')}</tbody>
       </table>
-      ${cerrada ? '' : `<div class="doc-add">
+      ${cerrada ? '' : `<p id="nt-aviso-costo" class="aviso-costo" role="alert" hidden></p>
+      <div class="doc-add">
         <button type="button" class="btn small ghost" data-nt="linea">+ Agregar línea</button>
         <button type="button" class="btn small ghost" data-nt="aceite">+ Aceite de motor</button>
         <small class="hint">Tipo <strong>M/o</strong> = mano de obra: solo pon el precio, el costo es el 40 % automático para el técnico. Sin M/o (solo venta) no hace falta técnico. Pulsa <strong>Enter</strong> para agregar otra línea.</small>
@@ -529,6 +530,7 @@ function pintarEditorNota() {
     </form>
     </div>`;
   $$('#nt-lineas textarea[data-ni="desc"]').forEach(autoAltura);
+  revisarCostosNota(true);
 }
 
 function leerEditorNota() {
@@ -567,6 +569,26 @@ function actualizarTotalesNota() {
   });
   $('#nt-nitems').textContent = itemsNota(notaEdit).length;
   $('#nt-sumas').innerHTML = sumasNotaHTML(notaEdit);
+}
+
+// Aviso al momento: costo mayor que el PVP en una línea. "mostrar" = false solo quita las
+// marcas ya corregidas (mientras se escribe no se avisa a medio número).
+function revisarCostosNota(mostrar = true) {
+  const aviso = $('#nt-aviso-costo'); if (!aviso || !notaEdit) return;
+  const malas = [];
+  $$('#nt-lineas tr[data-nl]').forEach((tr, i) => {
+    const it = notaEdit.items[i]; if (!it) return;
+    const mal = !esMO(it) && Number.isFinite(it.costo) && Number.isFinite(it.pvp) && it.costo > it.pvp;
+    const marcada = tr.classList.contains('linea-perdida');
+    if (mal && (mostrar || marcada)) malas.push(it);
+    const marcar = mal && (mostrar || marcada);
+    tr.classList.toggle('linea-perdida', marcar);
+    tr.querySelectorAll('[data-ni="costo"], [data-ni="pvp"]').forEach((x) => x.setAttribute('aria-invalid', String(marcar)));
+  });
+  aviso.hidden = !malas.length;
+  aviso.textContent = malas.length
+    ? `⚠ El costo no puede ser mayor que el precio de venta: ${malas.map((it) => `«${it.desc || 'línea sin descripción'}» (costo ${fmtUSD(it.costo)} > PVP ${fmtUSD(it.pvp)})`).join('; ')}. Corrígelo antes de guardar o ver el PDF.`
+    : '';
 }
 
 function validarNota(n) {
@@ -1652,7 +1674,8 @@ function initNotas() {
     if (a === 'cerrar') cerrarNota();
     if (a === 'reabrir') reabrirNota();
     if (a === 'eliminar') eliminarNota();
-    if (a === 'pdf') { leerEditorNota(); pdfNota(notaEdit); }
+    // Ver el PDF guarda la nota primero (si sigue abierta); si algo no es válido, avisa y no lo genera
+    if (a === 'pdf') { if (notaEdit.estado !== 'cerrada') { if (!(await guardarNota(true))) return; } else leerEditorNota(); pdfNota(notaEdit); }
   });
   tn.addEventListener('input', (e) => {
     if (e.target.id === 'nt-buscar') { notaFiltro.q = e.target.value; pintarNotas(); const i = $('#nt-buscar'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
@@ -1664,7 +1687,7 @@ function initNotas() {
     if (!notaEdit) return;
     notaDirty = true;
     if (e.target.dataset.ni === 'desc') autoAltura(e.target);
-    if (e.target.closest('#nt-lineas')) actualizarTotalesNota();
+    if (e.target.closest('#nt-lineas')) { actualizarTotalesNota(); revisarCostosNota(false); }
   });
   // Enter en cualquier línea agrega otra (igual que en presupuestos)
   tn.addEventListener('keydown', (e) => {
@@ -1681,6 +1704,8 @@ function initNotas() {
     notaDirty = true;
     if (e.target.id === 'nt-tecnico') { const o = $('#nt-tecnico-otro'); o.hidden = e.target.value !== '__otro'; if (!o.hidden) o.focus(); }
     if (e.target.dataset.ni === 'unidad' || e.target.id === 'nt-tecnico' || e.target.id === 'nt-tecnico-otro') actualizarTotalesNota();
+    // Al terminar de escribir un costo o un precio (salir del campo) se avisa si el costo supera el PVP
+    if (['costo', 'pvp', 'unidad', 'cant'].includes(e.target.dataset.ni)) { if (e.target.dataset.ni !== 'unidad') actualizarTotalesNota(); revisarCostosNota(true); }
   });
   tn.addEventListener('click', (e) => {
     const r = e.target.closest('[data-ntveh]'); if (!r || !notaEdit) return;
