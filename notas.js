@@ -233,6 +233,10 @@ function normalizarNotas(d, { id, fecha, num, lista }) {
       fecha: fecha(m.fecha) || hoyISO(), motivo: txt(m.motivo, 300), creado: txt(m.creado, 40), por: txt(m.por, 100),
     };
     const bs = num(m.montoBs); if (esMetodoBs(m.cuenta) && bs > 0) x.montoBs = r2(bs); // retiro o saldo en bolívares
+    // Pago semanal a un técnico: a quién, qué semana y cuánto en USD (antes se perdía al recargar)
+    if (m.pagoTec && typeof m.pagoTec === 'object' && fecha(m.pagoTec.lunes)) x.pagoTec = { tecnico: txt(m.pagoTec.tecnico, 100), lunes: fecha(m.pagoTec.lunes) };
+    const usd = num(m.usd); if (usd > 0) x.usd = r2(usd);
+    const tasa = num(m.tasa); if (tasa > 0) x.tasa = tasa;
     return x;
   });
 }
@@ -1092,7 +1096,7 @@ function semanasTecnico(nombre, mes = null) {
 }
 // Lo que falta por pagarle al técnico (todas las semanas cerradas, descontando lo ya pagado)
 function pendienteTecnico(nombre) {
-  return r2(semanasTecnico(nombre).reduce((a, s) => a + Math.max(0, r2(s.comision - pagadoSemanaTec(nombre, s.lunes))), 0));
+  return r2(semanasTecnico(nombre).reduce((a, s) => a + Math.max(0, r2(s.comision - pagadoSemanaTec(nombre, s.lunes, s.comision))), 0));
 }
 const textoRangoSemana = (s) => `${s.desde < s.lunes ? (parseISO(s.desde).getDay() === 6 ? 'Sábado' : 'Domingo') : 'Lunes'} ${fechaCorta(s.desde)} al viernes ${fechaCorta(s.viernes)}`;
 
@@ -1130,11 +1134,27 @@ function tecnicoDetalleHTML(nombre) {
 // Cada pago es un retiro (db.movimientos, tipo "retiro") en la cuenta elegida, marcado con
 // pagoTec { tecnico, lunes } y su equivalente en USD. Si se borra el retiro desde la cuenta,
 // la semana vuelve a quedar por pagar. No cambia las ganancias: el 40 % ya se descuenta ahí.
-const pagosSemanaTec = (tecnico, lunes) => (db.movimientos || []).filter((m) => m.tipo === 'retiro' && m.pagoTec && m.pagoTec.tecnico === (tecnico || '') && m.pagoTec.lunes === lunes);
-const pagadoSemanaTec = (tecnico, lunes) => r2(pagosSemanaTec(tecnico, lunes).reduce((a, m) => a + n0(m.usd ?? m.monto), 0));
+// Pagos hechos antes de que se guardara la marca: se reconocen por su motivo
+// "Pago semanal a Jose (semana 30/11 al 04/12)" (el año sale de la fecha del retiro).
+const RE_MOTIVO_PAGO_TEC = /^Pago semanal a (.+) \(semana (\d{2})\/(\d{2}) al \d{2}\/\d{2}\)$/;
+function pagoTecDe(m) {
+  if (m.pagoTec) return m.pagoTec;
+  const r = RE_MOTIVO_PAGO_TEC.exec(String(m.motivo || '').trim()); if (!r) return null;
+  let anio = Number(String(m.fecha || '').slice(0, 4)); if (!anio) return null;
+  if (Number(r[3]) === 12 && String(m.fecha).slice(5, 7) === '01') anio -= 1; // semana de fin de año pagada en enero
+  return { tecnico: r[1] === 'técnico' ? '' : r[1], lunes: lunesPago(`${anio}-${r[3]}-${r[2]}`) };
+}
+const pagosSemanaTec = (tecnico, lunes) => (db.movimientos || []).filter((m) => { if (m.tipo !== 'retiro') return false; const p = pagoTecDe(m); return p && p.tecnico === (tecnico || '') && p.lunes === lunes; });
+// Monto pagado en USD. Un pago viejo desde una cuenta en Bs que perdió su equivalente en USD
+// se toma como pago completo de la semana (comision), para no pedir pagarla otra vez.
+function pagadoSemanaTec(tecnico, lunes, comision = 0) {
+  const movs = pagosSemanaTec(tecnico, lunes);
+  if (comision > 0 && movs.some((m) => !(m.usd > 0) && esMetodoBs(m.cuenta) && !(m.tasa > 0))) return r2(comision);
+  return r2(movs.reduce((a, m) => a + (m.usd > 0 ? m.usd : esMetodoBs(m.cuenta) ? (m.tasa > 0 ? n0(m.montoBs) / m.tasa : 0) : n0(m.monto)), 0));
+}
 function semanaPagoHTML(nombre, s) {
   if (!(s.comision > 0)) return '';
-  const pagado = pagadoSemanaTec(nombre, s.lunes);
+  const pagado = pagadoSemanaTec(nombre, s.lunes, s.comision);
   const falta = r2(s.comision - pagado);
   const movs = pagosSemanaTec(nombre, s.lunes);
   const como = [...new Set(movs.map((m) => nombreMetodo(m.cuenta)))].join(' + ');
@@ -1147,7 +1167,7 @@ function semanaPagoHTML(nombre, s) {
 }
 function formPagoTecnico(tecnico, lunes) {
   const s = semanasTecnico(tecnico, admMes).find((x) => x.lunes === lunes); if (!s) return;
-  const falta = r2(s.comision - pagadoSemanaTec(tecnico, lunes)); if (!(falta > 0.005)) return;
+  const falta = r2(s.comision - pagadoSemanaTec(tecnico, lunes, s.comision)); if (!(falta > 0.005)) return;
   let tasaDia = tasaGuardada();
   let filas = [{ metodo: ultimoMetodo(), monto: falta }];
   const prepBs = (p) => { if (esMetodoBs(p.metodo)) { p.tasa = Number.isFinite(p.tasa) ? p.tasa : tasaDia; p.montoBs = p.tasa > 0 && Number.isFinite(p.monto) ? r2(p.monto * p.tasa) : NaN; } };
