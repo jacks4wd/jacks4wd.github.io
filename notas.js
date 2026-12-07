@@ -1049,8 +1049,8 @@ function resumenHTML() {
     </div>
     <p class="hint">Notas de entrega <strong>cerradas</strong> con fecha de este mes. Los retiros de las cuentas no afectan estas cifras.</p>
     <div class="tecs-botones">
-      <span class="tj-pie-t">Pago semanal a técnicos (40 % M/o) · toca para ver sus semanas:</span>
-      ${nombres.map((t) => { const x = r.tecnicos[t]; return `<button type="button" class="tec-btn ${t === tecSel ? 'activo' : ''}" data-adm="tec" data-tec="${esc(t)}">${iconoAdm('persona')}<span>${t ? esc(t) : 'Sin técnico'}</span><strong>$${fmtUSD(x?.comision || 0)}</strong></button>`; }).join('')}
+      <span class="tj-pie-t">Pago semanal a técnicos (40 % M/o) · lo que falta por pagar; toca para ver sus semanas:</span>
+      ${nombres.map((t) => { const pend = pendienteTecnico(t); return `<button type="button" class="tec-btn ${t === tecSel ? 'activo' : ''}" data-adm="tec" data-tec="${esc(t)}" title="Lo que falta por pagarle (se reinicia al pagar)">${iconoAdm('persona')}<span>${t ? esc(t) : 'Sin técnico'}</span><strong>${pend > 0 ? `$${fmtUSD(pend)}` : '✓ Al día'}</strong></button>`; }).join('')}
     </div>
     ${tecSel !== null ? tecnicoDetalleHTML(tecSel) : ''}
     <div class="tarjetas">
@@ -1066,14 +1066,17 @@ function resumenHTML() {
 const lunesDe = (iso) => { const d = parseISO(iso); return sumarDias(iso, -((d.getDay() + 6) % 7)); };
 const fechaCorta = (iso) => fmtFecha(iso).slice(0, 5);
 
-// Semanas que tocan el mes elegido, con las notas cerradas del técnico que tienen M/o.
-// Una nota de sábado o domingo se paga con la semana de ese lunes.
-function semanasTecnico(nombre, mes) {
-  const ini = mes + '-01'; const fin = sumarDias(moverMes(mes, 1) + '-01', -1);
+// La semana de pago cierra el viernes: una nota de sábado o domingo va a la semana siguiente
+const lunesPago = (iso) => { const dia = parseISO(iso).getDay(); return dia === 6 ? sumarDias(iso, 2) : dia === 0 ? sumarDias(iso, 1) : lunesDe(iso); };
+
+// Semanas que tocan el mes elegido (o todas si no se indica mes), con las notas cerradas del
+// técnico que tienen M/o.
+function semanasTecnico(nombre, mes = null) {
+  const ini = mes ? mes + '-01' : ''; const fin = mes ? sumarDias(moverMes(mes, 1) + '-01', -1) : '9999-12-31';
   const semanas = new Map();
   (db.notas || []).filter((n) => n.estado === 'cerrada' && (n.tecnico || '') === nombre).forEach((n) => {
     const t = totalesNota(n); if (!t.mo) return;
-    const lunes = lunesDe(n.fecha); const viernes = sumarDias(lunes, 4);
+    const lunes = lunesPago(n.fecha); const viernes = sumarDias(lunes, 4);
     if (viernes < ini || lunes > fin) return;
     const s = semanas.get(lunes) || { lunes, viernes, mo: 0, comision: 0, notas: [] };
     s.mo = r2(s.mo + t.mo); s.comision = r2(s.comision + t.comision);
@@ -1082,10 +1085,16 @@ function semanasTecnico(nombre, mes) {
   });
   return [...semanas.values()].sort((a, b) => a.lunes.localeCompare(b.lunes)).map((s) => {
     s.notas.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero - b.numero);
-    s.hasta = s.notas.at(-1).fecha > s.viernes ? s.notas.at(-1).fecha : s.viernes;
+    s.desde = s.notas[0].fecha < s.lunes ? s.notas[0].fecha : s.lunes; // sábado/domingo previo
+    s.hasta = s.viernes;
     return s;
   });
 }
+// Lo que falta por pagarle al técnico (todas las semanas cerradas, descontando lo ya pagado)
+function pendienteTecnico(nombre) {
+  return r2(semanasTecnico(nombre).reduce((a, s) => a + Math.max(0, r2(s.comision - pagadoSemanaTec(nombre, s.lunes))), 0));
+}
+const textoRangoSemana = (s) => `${s.desde < s.lunes ? (parseISO(s.desde).getDay() === 6 ? 'Sábado' : 'Domingo') : 'Lunes'} ${fechaCorta(s.desde)} al viernes ${fechaCorta(s.viernes)}`;
 
 let admSemana = null; // semana abierta (fecha del lunes)
 
@@ -1101,7 +1110,7 @@ function tecnicoDetalleHTML(nombre) {
       const abierta = admSemana === s.lunes;
       return `<div class="semana ${abierta ? 'abierta' : ''}">
         <button type="button" class="semana-btn" data-adm="semana" data-lunes="${s.lunes}" aria-expanded="${abierta}">
-          <span class="semana-rango">Lunes ${fechaCorta(s.lunes)} al ${s.hasta > s.viernes ? (parseISO(s.hasta).getDay() === 6 ? 'sábado' : 'domingo') : 'viernes'} ${fechaCorta(s.hasta)}</span>
+          <span class="semana-rango">${textoRangoSemana(s)}</span>
           <span class="semana-info">${s.notas.length} nota${s.notas.length === 1 ? '' : 's'} · M/o $${fmtUSD(s.mo)}</span>
           <strong class="semana-pago">A pagar $${fmtUSD(s.comision)}</strong>
           <span class="semana-flecha" aria-hidden="true">${abierta ? '▴' : '▾'}</span>
@@ -1154,7 +1163,7 @@ function formPagoTecnico(tecnico, lunes) {
         <button type="button" class="btn small ghost" data-pg="bcv" title="Traer la tasa oficial del BCV de hoy">Tasa BCV</button>
       </div>` : ''}
     </div>`;
-  const rango = `${fechaCorta(s.lunes)} al ${fechaCorta(s.hasta)}`;
+  const rango = `${fechaCorta(s.desde)} al ${fechaCorta(s.viernes)}`;
   abrirModal(`
     <h3>Pagar a ${esc(tecnico || 'técnico sin asignar')}</h3>
     <p>Semana del ${esc(rango)} · A pagar: <strong>${fmtUSD(falta)} USD</strong> (40 % de M/o)</p>
