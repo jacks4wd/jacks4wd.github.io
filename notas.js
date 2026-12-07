@@ -1321,11 +1321,26 @@ function formRetiro(cuenta) {
         <label>Monto ${enBs ? 'Bs' : 'USD'} *<input name="monto" inputmode="decimal" required placeholder="${enBs ? 'Ej: 50.000,00' : '0.00'}"></label>
         <label>Fecha<input name="fecha" type="date" value="${hoyISO()}" required></label>
       </div>
+      <div class="retiro-resumen" aria-live="polite">
+        <div class="retiro-fila"><span>Saldo actual</span><span>${fmtMontoCuenta(cuenta, saldo)}</span></div>
+        <div class="retiro-fila"><span>Monto a retirar</span><span id="retiro-menos" class="neg">—</span></div>
+        <div class="retiro-final" id="retiro-final"><span>Saldo final</span><strong id="retiro-queda">${fmtMontoCuenta(cuenta, saldo)}</strong></div>
+      </div>
       <label class="full">Motivo<input name="motivo" placeholder="Ej: pago a proveedor, retiro personal…"></label>
       <p id="retiro-msg" class="hint u-error"></p>
       <div class="actions"><button type="button" class="btn ghost" data-act="cerrar">Cancelar</button><button class="btn primary">Registrar retiro</button></div>
     </form>`);
   setTimeout(() => $('#form-retiro [name="monto"]').focus(), 30);
+  // Al escribir el monto se ve al momento cuánto queda en la cuenta
+  $('#form-retiro [name="monto"]').oninput = (e) => {
+    const m = r2(enBs ? parseBs(e.target.value) : parseDec(e.target.value));
+    const ok = Number.isFinite(m) && m > 0;
+    const queda = r2(saldo - (ok ? m : 0));
+    $('#retiro-menos').textContent = ok ? `− ${fmtMontoCuenta(cuenta, m)}` : '—';
+    $('#retiro-queda').textContent = fmtMontoCuenta(cuenta, queda);
+    $('#retiro-final').classList.toggle('negativo', queda < -0.001);
+    $('#retiro-msg').textContent = queda < -0.001 ? `El monto supera el saldo disponible (${fmtMontoCuenta(cuenta, saldo)}).` : '';
+  };
   $('#form-retiro').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target; const monto = r2(enBs ? parseBs(f.monto.value) : parseDec(f.monto.value));

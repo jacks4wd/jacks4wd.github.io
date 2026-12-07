@@ -1343,3 +1343,9 @@ h3, .ini-tit { font-size: var(--fs-md); }
 /* Nota de entrega: línea con costo mayor que el PVP */
 #nt-lineas tr.linea-perdida input[data-ni="costo"], #nt-lineas tr.linea-perdida input[data-ni="pvp"] { border-color: var(--bad); background: var(--bad-bg, #fdecec); }
 .aviso-costo { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--bad); border-radius: 8px; background: var(--bad-bg, #fdecec); color: var(--bad); font-weight: 600; font-size: 14px; }
+/* Retiro de una cuenta: saldo actual, monto a retirar y saldo final en vivo */
+.retiro-resumen { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); display: grid; gap: 6px; }
+.retiro-fila { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.retiro-final { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.retiro-final strong { font-size: 20px; color: var(--text); }
+.retiro-final.negativo strong { color: var(--bad); }
