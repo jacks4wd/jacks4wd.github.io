@@ -465,6 +465,7 @@ function pintarEditorNota() {
       <button class="btn ghost" data-nt="volver">← Notas de entrega</button>
       <span class="estado-nota ${n.estado}">${ESTADOS_NOTA[n.estado]}</span>
       <span class="spacer"></span>
+      ${!n.origen?.reparacionId && !(typeof soloLectura === 'function' && soloLectura()) ? '<button class="btn ghost" data-nt="a-reparacion" title="Crear la reparación de este trabajo para que el cliente la vea en su historial">Guardar como reparación</button>' : ''}
       ${cerrada
         ? '<button class="btn danger" data-nt="eliminar">Eliminar</button><button class="btn ghost" data-nt="reabrir">Reabrir para corregir</button><button class="btn ghost" data-nt="pdf">⬇ PDF</button>'
         : `${existe ? '<button class="btn danger" data-nt="eliminar">Eliminar</button>' : ''}
@@ -630,6 +631,40 @@ function culminarReparacionesPendientes() {
   const cambio = (db.notas || []).filter((n) => n.estado === 'cerrada').map(culminarReparacionDeNota).some(Boolean);
   if (cambio && typeof guardar === 'function') guardar();
   return cambio;
+}
+
+// Nota de entrega manual → reparación: crea la reparación con los ítems de la nota, enlazada a
+// ella (y a su vehículo), para que el cliente la vea en su historial. Si la nota ya está
+// cerrada, la reparación nace culminada con el N° de esta nota.
+async function guardarNotaComoReparacion() {
+  if (!notaEdit || notaEdit.origen?.reparacionId) return;
+  const abierta = notaEdit.estado !== 'cerrada';
+  if (abierta) leerEditorNota();
+  const n = notaEdit;
+  if (!n.vehiculoId) { await avisar('Elige primero el vehículo de la nota (con el buscador de cliente o vehículo). La reparación se guarda en el historial de ese vehículo y así el cliente la puede ver.'); return; }
+  if (!itemsNota(n).length) { await avisar('Agrega al menos un ítem a la nota antes de guardarla como reparación.'); return; }
+  if (typeof siguienteNumeroRep !== 'function') return;
+  const numero = siguienteNumeroRep();
+  if (!await confirmar(`¿Guardar esta nota como la reparación ${numRep(numero)}?\n\nSe crea con sus ${itemsNota(n).length} ítem(s), queda enlazada a esta nota de entrega y el cliente la verá en el historial de su vehículo.${abierta ? '' : '\n\nComo la nota ya está cerrada, la reparación queda culminada.'}`)) return;
+  if (abierta && !(await guardarNota(true, false))) return; // guarda la nota primero (valida costos, litros…)
+  const ahora = new Date().toISOString();
+  const rep = {
+    id: uid(), numero, version: 1, fecha: n.fecha || hoyISO(), tipo: 'reparacion', tecnico: n.tecnico || '', notas: '',
+    notaEntrega: String(n.numero), estado: abierta ? 'en_proceso' : 'culminado',
+    presupuestoId: null, presupuestoNumero: 0, vehiculoId: n.vehiculoId, cliente: n.cliente || '', telefono: n.telefono || '', vehiculo: n.vehiculo || '',
+    items: itemsNota(n).map((it) => ({ cant: it.cant, unidad: it.unidad, desc: it.desc, sku: it.sku || '', estado: 'aprobado' })),
+    desdeNotaId: n.id, creado: ahora, actualizado: ahora,
+  };
+  if (!abierta) Object.assign(rep, { fechaCierre: n.fechaCierre || hoyISO(), cerradoPor: quienSoy() || n.cerradoPor || '' });
+  if (!db.reparaciones) db.reparaciones = [];
+  db.reparaciones.push(rep);
+  const origen = { tipo: 'reparacion', id: rep.id, numero: rep.numero, reparacionId: rep.id };
+  const guardada = db.notas.find((x) => x.id === n.id); if (guardada) { guardada.origen = origen; guardada.numAnotado = n.numero; }
+  notaEdit.origen = { ...origen }; notaEdit.numAnotado = n.numero;
+  notaDirty = false;
+  await guardar();
+  pintarEditorNota();
+  toast(`Reparación ${numRep(rep.numero)} creada desde la nota ${numNota(n.numero)}${abierta ? '' : ' (culminada)'}`);
 }
 
 // Agrega una línea de aceite de motor elegida del catálogo (en litros; la cantidad se escribe después)
@@ -1720,6 +1755,7 @@ function initNotas() {
     if (a === 'eliminar') eliminarNota();
     // Ver el PDF guarda la nota primero (si sigue abierta); si algo no es válido, avisa y no lo genera
     if (a === 'pdf') { if (notaEdit.estado !== 'cerrada') { if (!(await guardarNota(true))) return; } else leerEditorNota(); pdfNota(notaEdit); }
+    if (a === 'a-reparacion') guardarNotaComoReparacion();
   });
   tn.addEventListener('input', (e) => {
     if (e.target.id === 'nt-buscar') { notaFiltro.q = e.target.value; pintarNotas(); const i = $('#nt-buscar'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
