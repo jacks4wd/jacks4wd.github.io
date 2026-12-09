@@ -1358,7 +1358,7 @@ function detalleCuentaHTML(cuenta) {
     ${pend ? `<div class="aviso-cambios" role="status"><strong>${pend} movimiento(s) sin monto en Bs.</strong> Se registraron solo en USD antes de que la app guardara los bolívares, así que no suman al saldo. Pulsa «Completar Bs» en cada uno.</div>` : ''}
     <div class="table-wrap"><table>
       <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Ingreso ${monedaCuenta(cuenta)}</th><th class="num">Retiro ${monedaCuenta(cuenta)}</th><th class="num">Saldo ${monedaCuenta(cuenta)}</th><th></th></tr></thead>
-      <tbody>${movs.map((m, i) => `<tr>
+      <tbody>${movs.map((m, i) => ({ m, i })).reverse().map(({ m, i }) => `<tr>
         <td>${fmtFecha(m.fecha)}</td>
         <td>${m.deposito ? `Saldo añadido: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}` : m.tipo === 'ingreso' ? `<button type="button" class="link" data-adm="ver-nota" data-ntid="${m.notaId}">${esc(m.texto)}</button>${enBs && !m.sinBs ? `<br><small class="hint">${fmtUSD(m.usd)} USD a ${fmtBs(m.tasa)}</small>` : ''}${m.vehiculo ? `<br><small class="hint"><svg class="ico" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5Z"/><circle cx="8" cy="17" r="2"/><circle cx="16" cy="17" r="2"/></svg> ${esc(m.vehiculo)}</small>` : ''}${m.ref ? `<br><small class="hint">Ref. ${esc(m.ref)}</small>` : ''}` : `Retiro: ${esc(m.texto)}${m.por ? `<br><small class="hint">${esc(m.por)}</small>` : ''}`}</td>
         ${m.sinBs
